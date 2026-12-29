@@ -137,4 +137,14 @@ describe("choosing map cities", () => {
     ]);
     expect(pickCities(probes, 1, 500)).toHaveLength(1);
   });
+  test("points scattered across one city count together, placed where most are", () => {
+    const at = (lat: number, lon: number) => ({ city: "Berlin", country: "DE", lat, lon });
+    const picked = pickCities([at(52.4, 13.07), at(52.52, 13.41), at(52.52, 13.41)], 5, 500);
+    expect(picked).toEqual([{ id: "berlin-de", name: "Berlin", country: "DE", lat: 52.52, lon: 13.41 }]);
+    expect(pickCities([at(52.4, 13.07), at(52.52, 13.41)], 5, 500)).toHaveLength(1);
+  });
+  test("namesakes in one country stay separate", () => {
+    const at = (lon: number) => ({ city: "Portland", country: "US", lat: 45, lon });
+    expect(pickCities([at(-122), at(-70), at(-122)], 5, 500)).toEqual([{ id: "portland-us", name: "Portland", country: "US", lat: 45, lon: -122 }]);
+  });
 });

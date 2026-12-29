@@ -4,12 +4,14 @@ import { anchorsFor, fetchAnchors } from "./anchors.ts";
 import { pickCities } from "./cities.ts";
 import { createGlobalping } from "./globalping.ts";
 
-const COUNT = 109;
+const MAX = 109;
+/** Measuring points come and go, so a few cities fewer is normal. Far fewer means something is wrong. */
+const MIN = 100;
 const GAP_KM = 500;
 
-const cities = pickCities(await createGlobalping().probes(), COUNT, GAP_KM);
-if (cities.length !== COUNT) {
-  console.error(`Only ${cities.length} suitable cities online, need ${COUNT}. Nothing written.`);
+const cities = pickCities(await createGlobalping().probes(), MAX, GAP_KM);
+if (cities.length < MIN) {
+  console.error(`Only ${cities.length} suitable cities online, need ${MIN}. Nothing written.`);
   process.exit(1);
 }
 writeFileSync(new URL("../src/data/cities.json", import.meta.url), JSON.stringify(cities, null, 1) + "\n");

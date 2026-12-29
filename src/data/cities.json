@@ -1,0 +1,758 @@
+[
+ {
+  "id": "frankfurt-de",
+  "name": "Frankfurt",
+  "country": "DE",
+  "lat": 50.12,
+  "lon": 8.68
+ },
+ {
+  "id": "singapore-sg",
+  "name": "Singapore",
+  "country": "SG",
+  "lat": 1.29,
+  "lon": 103.85
+ },
+ {
+  "id": "los-angeles-us",
+  "name": "Los Angeles",
+  "country": "US",
+  "lat": 34.05,
+  "lon": -118.24
+ },
+ {
+  "id": "tokyo-jp",
+  "name": "Tokyo",
+  "country": "JP",
+  "lat": 35.69,
+  "lon": 139.69
+ },
+ {
+  "id": "london-gb",
+  "name": "London",
+  "country": "GB",
+  "lat": 51.51,
+  "lon": -0.13
+ },
+ {
+  "id": "hong-kong-hk",
+  "name": "Hong Kong",
+  "country": "HK",
+  "lat": 22.28,
+  "lon": 114.17
+ },
+ {
+  "id": "moscow-ru",
+  "name": "Moscow",
+  "country": "RU",
+  "lat": 55.75,
+  "lon": 37.62
+ },
+ {
+  "id": "helsinki-fi",
+  "name": "Helsinki",
+  "country": "FI",
+  "lat": 60.17,
+  "lon": 24.94
+ },
+ {
+  "id": "new-york-us",
+  "name": "New York",
+  "country": "US",
+  "lat": 40.71,
+  "lon": -74.01
+ },
+ {
+  "id": "sydney-au",
+  "name": "Sydney",
+  "country": "AU",
+  "lat": -33.87,
+  "lon": 151.21
+ },
+ {
+  "id": "warsaw-pl",
+  "name": "Warsaw",
+  "country": "PL",
+  "lat": 52.23,
+  "lon": 21.01
+ },
+ {
+  "id": "chicago-us",
+  "name": "Chicago",
+  "country": "US",
+  "lat": 41.85,
+  "lon": -87.65
+ },
+ {
+  "id": "toronto-ca",
+  "name": "Toronto",
+  "country": "CA",
+  "lat": 43.65,
+  "lon": -79.38
+ },
+ {
+  "id": "sao-paulo-br",
+  "name": "Sao Paulo",
+  "country": "BR",
+  "lat": -23.55,
+  "lon": -46.64
+ },
+ {
+  "id": "dallas-us",
+  "name": "Dallas",
+  "country": "US",
+  "lat": 32.78,
+  "lon": -96.81
+ },
+ {
+  "id": "mumbai-in",
+  "name": "Mumbai",
+  "country": "IN",
+  "lat": 19.07,
+  "lon": 72.88
+ },
+ {
+  "id": "jakarta-id",
+  "name": "Jakarta",
+  "country": "ID",
+  "lat": -6.21,
+  "lon": 106.85
+ },
+ {
+  "id": "kansas-city-us",
+  "name": "Kansas City",
+  "country": "US",
+  "lat": 39.1,
+  "lon": -94.58
+ },
+ {
+  "id": "sofia-bg",
+  "name": "Sofia",
+  "country": "BG",
+  "lat": 42.7,
+  "lon": 23.32
+ },
+ {
+  "id": "montreal-ca",
+  "name": "Montreal",
+  "country": "CA",
+  "lat": 45.51,
+  "lon": -73.59
+ },
+ {
+  "id": "madrid-es",
+  "name": "Madrid",
+  "country": "ES",
+  "lat": 40.42,
+  "lon": -3.7
+ },
+ {
+  "id": "bangkok-th",
+  "name": "Bangkok",
+  "country": "TH",
+  "lat": 13.75,
+  "lon": 100.5
+ },
+ {
+  "id": "taipei-tw",
+  "name": "Taipei",
+  "country": "TW",
+  "lat": 25.05,
+  "lon": 121.53
+ },
+ {
+  "id": "vienna-at",
+  "name": "Vienna",
+  "country": "AT",
+  "lat": 48.21,
+  "lon": 16.37
+ },
+ {
+  "id": "miami-us",
+  "name": "Miami",
+  "country": "US",
+  "lat": 25.77,
+  "lon": -80.19
+ },
+ {
+  "id": "istanbul-tr",
+  "name": "Istanbul",
+  "country": "TR",
+  "lat": 41.01,
+  "lon": 28.95
+ },
+ {
+  "id": "seattle-us",
+  "name": "Seattle",
+  "country": "US",
+  "lat": 47.61,
+  "lon": -122.33
+ },
+ {
+  "id": "milan-it",
+  "name": "Milan",
+  "country": "IT",
+  "lat": 45.46,
+  "lon": 9.19
+ },
+ {
+  "id": "seoul-kr",
+  "name": "Seoul",
+  "country": "KR",
+  "lat": 37.57,
+  "lon": 126.98
+ },
+ {
+  "id": "johannesburg-za",
+  "name": "Johannesburg",
+  "country": "ZA",
+  "lat": -26.2,
+  "lon": 28.04
+ },
+ {
+  "id": "atlanta-us",
+  "name": "Atlanta",
+  "country": "US",
+  "lat": 33.75,
+  "lon": -84.39
+ },
+ {
+  "id": "ho-chi-minh-city-vn",
+  "name": "Ho Chi Minh City",
+  "country": "VN",
+  "lat": 10.82,
+  "lon": 106.63
+ },
+ {
+  "id": "santiago-cl",
+  "name": "Santiago",
+  "country": "CL",
+  "lat": -33.46,
+  "lon": -70.65
+ },
+ {
+  "id": "dhaka-bd",
+  "name": "Dhaka",
+  "country": "BD",
+  "lat": 23.71,
+  "lon": 90.41
+ },
+ {
+  "id": "athens-gr",
+  "name": "Athens",
+  "country": "GR",
+  "lat": 37.98,
+  "lon": 23.73
+ },
+ {
+  "id": "lisbon-pt",
+  "name": "Lisbon",
+  "country": "PT",
+  "lat": 38.73,
+  "lon": -9.15
+ },
+ {
+  "id": "auckland-nz",
+  "name": "Auckland",
+  "country": "NZ",
+  "lat": -36.85,
+  "lon": 174.76
+ },
+ {
+  "id": "chisinau-md",
+  "name": "Chisinau",
+  "country": "MD",
+  "lat": 47.01,
+  "lon": 28.86
+ },
+ {
+  "id": "fremont-us",
+  "name": "Fremont",
+  "country": "US",
+  "lat": 37.55,
+  "lon": -121.99
+ },
+ {
+  "id": "phoenix-us",
+  "name": "Phoenix",
+  "country": "US",
+  "lat": 33.47,
+  "lon": -112
+ },
+ {
+  "id": "sandefjord-no",
+  "name": "Sandefjord",
+  "country": "NO",
+  "lat": 59.17,
+  "lon": 10.21
+ },
+ {
+  "id": "tel-aviv-il",
+  "name": "Tel Aviv",
+  "country": "IL",
+  "lat": 32.08,
+  "lon": 34.78
+ },
+ {
+  "id": "melbourne-au",
+  "name": "Melbourne",
+  "country": "AU",
+  "lat": -37.81,
+  "lon": 144.96
+ },
+ {
+  "id": "tehran-ir",
+  "name": "Tehran",
+  "country": "IR",
+  "lat": 35.69,
+  "lon": 51.42
+ },
+ {
+  "id": "almaty-kz",
+  "name": "Almaty",
+  "country": "KZ",
+  "lat": 43.25,
+  "lon": 76.91
+ },
+ {
+  "id": "hanoi-vn",
+  "name": "Hanoi",
+  "country": "VN",
+  "lat": 21.02,
+  "lon": 105.84
+ },
+ {
+  "id": "queretaro-mx",
+  "name": "Queretaro",
+  "country": "MX",
+  "lat": 20.59,
+  "lon": -100.39
+ },
+ {
+  "id": "bengaluru-in",
+  "name": "Bengaluru",
+  "country": "IN",
+  "lat": 12.97,
+  "lon": 77.59
+ },
+ {
+  "id": "beijing-cn",
+  "name": "Beijing",
+  "country": "CN",
+  "lat": 39.91,
+  "lon": 116.4
+ },
+ {
+  "id": "calgary-ca",
+  "name": "Calgary",
+  "country": "CA",
+  "lat": 51.05,
+  "lon": -114.09
+ },
+ {
+  "id": "cape-town-za",
+  "name": "Cape Town",
+  "country": "ZA",
+  "lat": -33.93,
+  "lon": 18.42
+ },
+ {
+  "id": "novosibirsk-ru",
+  "name": "Novosibirsk",
+  "country": "RU",
+  "lat": 55.02,
+  "lon": 82.93
+ },
+ {
+  "id": "buenos-aires-ar",
+  "name": "Buenos Aires",
+  "country": "AR",
+  "lat": -34.61,
+  "lon": -58.38
+ },
+ {
+  "id": "lagos-ng",
+  "name": "Lagos",
+  "country": "NG",
+  "lat": 6.45,
+  "lon": 3.39
+ },
+ {
+  "id": "dubai-ae",
+  "name": "Dubai",
+  "country": "AE",
+  "lat": 25.08,
+  "lon": 55.31
+ },
+ {
+  "id": "fortaleza-br",
+  "name": "Fortaleza",
+  "country": "BR",
+  "lat": -3.72,
+  "lon": -38.54
+ },
+ {
+  "id": "winnipeg-ca",
+  "name": "Winnipeg",
+  "country": "CA",
+  "lat": 49.88,
+  "lon": -97.15
+ },
+ {
+  "id": "barcelona-es",
+  "name": "Barcelona",
+  "country": "ES",
+  "lat": 41.39,
+  "lon": 2.16
+ },
+ {
+  "id": "brisbane-au",
+  "name": "Brisbane",
+  "country": "AU",
+  "lat": -27.47,
+  "lon": 153.03
+ },
+ {
+  "id": "lima-pe",
+  "name": "Lima",
+  "country": "PE",
+  "lat": -12.04,
+  "lon": -77.03
+ },
+ {
+  "id": "ogden-us",
+  "name": "Ogden",
+  "country": "US",
+  "lat": 41.26,
+  "lon": -111.98
+ },
+ {
+  "id": "reykjavik-is",
+  "name": "Reykjavik",
+  "country": "IS",
+  "lat": 64.14,
+  "lon": -21.9
+ },
+ {
+  "id": "baku-az",
+  "name": "Baku",
+  "country": "AZ",
+  "lat": 40.38,
+  "lon": 49.89
+ },
+ {
+  "id": "denpasar-id",
+  "name": "Denpasar",
+  "country": "ID",
+  "lat": -8.65,
+  "lon": 115.22
+ },
+ {
+  "id": "durham-us",
+  "name": "Durham",
+  "country": "US",
+  "lat": 35.99,
+  "lon": -78.9
+ },
+ {
+  "id": "porto-alegre-br",
+  "name": "Porto Alegre",
+  "country": "BR",
+  "lat": -30.03,
+  "lon": -51.23
+ },
+ {
+  "id": "san-jose-cr",
+  "name": "San Jose",
+  "country": "CR",
+  "lat": 9.93,
+  "lon": -84.08
+ },
+ {
+  "id": "bogota-co",
+  "name": "Bogota",
+  "country": "CO",
+  "lat": 4.61,
+  "lon": -74.08
+ },
+ {
+  "id": "chiang-mai-th",
+  "name": "Chiang Mai",
+  "country": "TH",
+  "lat": 18.79,
+  "lon": 98.98
+ },
+ {
+  "id": "christchurch-nz",
+  "name": "Christchurch",
+  "country": "NZ",
+  "lat": -43.53,
+  "lon": 172.63
+ },
+ {
+  "id": "delhi-in",
+  "name": "Delhi",
+  "country": "IN",
+  "lat": 28.65,
+  "lon": 77.23
+ },
+ {
+  "id": "islamabad-pk",
+  "name": "Islamabad",
+  "country": "PK",
+  "lat": 33.72,
+  "lon": 73.04
+ },
+ {
+  "id": "nairobi-ke",
+  "name": "Nairobi",
+  "country": "KE",
+  "lat": -1.28,
+  "lon": 36.82
+ },
+ {
+  "id": "panama-city-pa",
+  "name": "Panama City",
+  "country": "PA",
+  "lat": 8.99,
+  "lon": -79.52
+ },
+ {
+  "id": "denver-us",
+  "name": "Denver",
+  "country": "US",
+  "lat": 39.74,
+  "lon": -104.98
+ },
+ {
+  "id": "kazan-ru",
+  "name": "Kazan",
+  "country": "RU",
+  "lat": 55.79,
+  "lon": 49.12
+ },
+ {
+  "id": "minneapolis-us",
+  "name": "Minneapolis",
+  "country": "US",
+  "lat": 45.01,
+  "lon": -93.46
+ },
+ {
+  "id": "dushanbe-tj",
+  "name": "Dushanbe",
+  "country": "TJ",
+  "lat": 38.54,
+  "lon": 68.78
+ },
+ {
+  "id": "kuching-my",
+  "name": "Kuching",
+  "country": "MY",
+  "lat": 1.55,
+  "lon": 110.33
+ },
+ {
+  "id": "la-paz-bo",
+  "name": "La Paz",
+  "country": "BO",
+  "lat": -16.5,
+  "lon": -68.15
+ },
+ {
+  "id": "male-mv",
+  "name": "Male",
+  "country": "MV",
+  "lat": 4.18,
+  "lon": 73.51
+ },
+ {
+  "id": "manila-ph",
+  "name": "Manila",
+  "country": "PH",
+  "lat": 14.6,
+  "lon": 120.98
+ },
+ {
+  "id": "palermo-it",
+  "name": "Palermo",
+  "country": "IT",
+  "lat": 38.12,
+  "lon": 13.36
+ },
+ {
+  "id": "riyadh-sa",
+  "name": "Riyadh",
+  "country": "SA",
+  "lat": 24.69,
+  "lon": 46.72
+ },
+ {
+  "id": "shanghai-cn",
+  "name": "Shanghai",
+  "country": "CN",
+  "lat": 31.22,
+  "lon": 121.46
+ },
+ {
+  "id": "xi-an-cn",
+  "name": "Xi'an",
+  "country": "CN",
+  "lat": 34.26,
+  "lon": 108.93
+ },
+ {
+  "id": "astana-kz",
+  "name": "Astana",
+  "country": "KZ",
+  "lat": 51.18,
+  "lon": 71.45
+ },
+ {
+  "id": "brasilia-br",
+  "name": "Brasilia",
+  "country": "BR",
+  "lat": -15.78,
+  "lon": -47.93
+ },
+ {
+  "id": "campo-mourao-br",
+  "name": "Campo Mourao",
+  "country": "BR",
+  "lat": -24.04,
+  "lon": -52.38
+ },
+ {
+  "id": "cebu-city-ph",
+  "name": "Cebu City",
+  "country": "PH",
+  "lat": 10.32,
+  "lon": 123.89
+ },
+ {
+  "id": "changsha-cn",
+  "name": "Changsha",
+  "country": "CN",
+  "lat": 28.24,
+  "lon": 113.09
+ },
+ {
+  "id": "cordoba-ar",
+  "name": "Cordoba",
+  "country": "AR",
+  "lat": -31.41,
+  "lon": -64.19
+ },
+ {
+  "id": "cuenca-ec",
+  "name": "Cuenca",
+  "country": "EC",
+  "lat": -2.88,
+  "lon": -78.98
+ },
+ {
+  "id": "dededo-village-gu",
+  "name": "Dededo Village",
+  "country": "GU",
+  "lat": 13.49,
+  "lon": 144.78
+ },
+ {
+  "id": "hat-yai-th",
+  "name": "Hat Yai",
+  "country": "TH",
+  "lat": 7.01,
+  "lon": 100.48
+ },
+ {
+  "id": "hobart-au",
+  "name": "Hobart",
+  "country": "AU",
+  "lat": -42.88,
+  "lon": 147.33
+ },
+ {
+  "id": "ipatinga-br",
+  "name": "Ipatinga",
+  "country": "BR",
+  "lat": -19.58,
+  "lon": -42.65
+ },
+ {
+  "id": "jeddah-sa",
+  "name": "Jeddah",
+  "country": "SA",
+  "lat": 21.49,
+  "lon": 39.19
+ },
+ {
+  "id": "joao-pessoa-br",
+  "name": "Joao Pessoa",
+  "country": "BR",
+  "lat": -7.11,
+  "lon": -34.86
+ },
+ {
+  "id": "karachi-pk",
+  "name": "Karachi",
+  "country": "PK",
+  "lat": 24.86,
+  "lon": 67.01
+ },
+ {
+  "id": "noumea-nc",
+  "name": "Noumea",
+  "country": "NC",
+  "lat": -22.27,
+  "lon": 166.45
+ },
+ {
+  "id": "orenburg-ru",
+  "name": "Orenburg",
+  "country": "RU",
+  "lat": 51.77,
+  "lon": 55.1
+ },
+ {
+  "id": "perth-au",
+  "name": "Perth",
+  "country": "AU",
+  "lat": -31.89,
+  "lon": 115.91
+ },
+ {
+  "id": "prayagraj-in",
+  "name": "Prayagraj",
+  "country": "IN",
+  "lat": 25.46,
+  "lon": 81.82
+ },
+ {
+  "id": "saskatoon-ca",
+  "name": "Saskatoon",
+  "country": "CA",
+  "lat": 52.13,
+  "lon": -106.67
+ },
+ {
+  "id": "sheridan-us",
+  "name": "Sheridan",
+  "country": "US",
+  "lat": 44.8,
+  "lon": -106.96
+ },
+ {
+  "id": "taganrog-ru",
+  "name": "Taganrog",
+  "country": "RU",
+  "lat": 47.22,
+  "lon": 38.91
+ },
+ {
+  "id": "yekaterinburg-ru",
+  "name": "Yekaterinburg",
+  "country": "RU",
+  "lat": 56.86,
+  "lon": 60.62
+ }
+]
