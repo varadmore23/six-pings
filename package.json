@@ -16,15 +16,19 @@
     "validate": "tsx tools/validate.ts",
     "test:browser": "playwright test --trace off",
     "judge": "tsx tools/judge.ts",
-    "grow-map": "tsx tools/freeze-cities.ts"
+    "grow-map": "tsx tools/freeze-cities.ts",
+    "build:vercel": "tsc --noEmit && tsx tools/vercel.ts",
+    "database": "tsx tools/database.ts"
   },
   "dependencies": {
     "@fontsource-variable/national-park": "^6.0.1",
+    "@neondatabase/serverless": "^1.2.2",
     "d3-geo": "^3.1.2",
     "topojson-client": "^3.1.0",
     "world-atlas": "^2.0.2"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@playwright/test": "^1.63.0",
     "@types/d3-geo": "^3.1.1",
     "@types/geojson": "^7946.0.16",

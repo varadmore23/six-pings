@@ -1,5 +1,5 @@
 /** The date of puzzle number 1. A Monday. */
-export const FIRST_DAY = "2027-01-04";
+export const FIRST_DAY = "2026-12-28";
 
 const DAY_MS = 86_400_000;
 const utc = (date: string): number => Date.parse(`${date}T00:00:00Z`);

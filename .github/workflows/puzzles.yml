@@ -34,7 +34,7 @@ jobs:
         run: |
           git config user.name "puzzle maker"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add pool
-          if [ "$VALID" = success ]; then git add public/puzzles; fi
+          git add pool raw
+          if [ "$VALID" = success ]; then git add puzzles; fi
           git diff --cached --quiet || git commit -m "chore: new puzzles"
           git push

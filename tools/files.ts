@@ -6,7 +6,7 @@ import type { DailyPuzzle, Pings, Puzzle } from "../src/rules/types.ts";
 import type { Anchor } from "./anchors.ts";
 
 export const POOL_DIR = fileURLToPath(new URL("../pool", import.meta.url));
-export const PUZZLE_DIR = fileURLToPath(new URL("../public/puzzles", import.meta.url));
+export const PUZZLE_DIR = fileURLToPath(new URL("../puzzles", import.meta.url));
 
 const jsonFiles = (dir: string): string[] =>
   existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".json")).sort() : [];

@@ -6,5 +6,5 @@
     "resolveJsonModule": true, "skipLibCheck": true, "noEmit": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["src", "tools", "tests", "*.config.ts"]
+  "include": ["src", "server", "tools", "tests", "*.config.ts"]
 }
