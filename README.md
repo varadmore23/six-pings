@@ -32,8 +32,8 @@ person can start again as somebody new. Someone set on cheating can use that to 
 | `npm run database` | Makes the Postgres tables. Needs `DATABASE_URL` |
 | `npm run build:vercel` | Builds the page and its one function for Vercel |
 
-To host it on Vercel: connect the repository, add a Neon Postgres database, which sets `DATABASE_URL`, and run
-`npm run database` once. The puzzles are built into the function, so newly measured ones need a new
+To host it on Vercel: connect the repository and add a Neon Postgres database, which sets `DATABASE_URL`. The next
+deployment makes the tables by itself. The puzzles are built into the function, so newly measured ones need a new
 deployment. Check that the weekly job's push starts one. Keep the repository private, because `puzzles/` and `pool/` hold the answers.
 
 ## Where puzzles come from

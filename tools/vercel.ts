@@ -3,6 +3,9 @@ import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { build } from "vite";
 
+// The host gives the build its database, so new tables are there before the function that needs them.
+if (process.env.DATABASE_URL) await import("./database.ts");
+
 const root = fileURLToPath(new URL("..", import.meta.url));
 const out = `${root}.vercel/output`;
 const func = `${out}/functions/api.func`;
