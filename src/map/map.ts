@@ -5,7 +5,7 @@ import { zoom, zoomIdentity, type D3ZoomEvent, type ZoomTransform } from "d3-zoo
 import { feature } from "topojson-client";
 import type { GeometryCollection, Topology } from "topojson-specification";
 import land110 from "world-atlas/land-110m.json";
-import { hardKm, isRuledOut, likelyKm } from "../rules/geo.ts";
+import { distanceKm, hardKm, isRuledOut, likelyKm } from "../rules/geo.ts";
 import type { City, UsedPing } from "../rules/types.ts";
 import { nearestCity, ringShape } from "./rings.ts";
 
@@ -24,6 +24,8 @@ export interface WorldMap {
 
 const TAP_PX = 24;
 const MAX_ZOOM = 8;
+/** At the end, show the answer and the pings around it rather than the whole world. */
+const END_VIEW_KM = 5000;
 const atlas = land110 as unknown as Topology<{ land: GeometryCollection }>;
 const land = feature(atlas, atlas.objects.land) as GeoPermissibleObjects;
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -113,7 +115,7 @@ export function createMap(el: HTMLElement, cities: City[], onSelect: (id: string
       if (likely) world.append("path").attr("class", `ring likely${last}`).attr("d", path(likely));
     });
 
-    const important = (c: City) => Number(marked(c));
+    const important = (c: City) => (c.id === state.answer ? 2 : Number(marked(c)));
     const ordered = [...cities].sort((a, b) => important(a) - important(b));
     world.selectAll("circle.dot").data(ordered).join("circle")
       .attr("class", (c) => `dot ${kind(c)}`).attr("data-city", (c) => c.id)
@@ -126,8 +128,9 @@ export function createMap(el: HTMLElement, cities: City[], onSelect: (id: string
 
   /** Moves the view to the cities still possible, which matters most on a phone. */
   function focus(): void {
-    const left = state.answer
-      ? cities.filter(marked)
+    const home = cities.find((c) => c.id === state.answer);
+    const left = home
+      ? cities.filter((c) => marked(c) && distanceKm(c, home) < END_VIEW_KM)
       : cities.filter((c) => !isRuledOut(c, state.used));
     if (!width || !state.used.length || !left.length) return;
     const xs = left.map((c) => at(c)[0]);
