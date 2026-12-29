@@ -283,7 +283,7 @@ export function createBoard(o: BoardOptions): Board {
 
   /** Sockets now, names later: `labels` is drawn over the cords. */
   function drawSockets(now: number): void {
-    const r = Math.min(10, Math.max(4.2, 2.7 * view.zoom));
+    const r = Math.min(10, Math.max(3.4, 2.3 * view.zoom));
     labels = [];
     const label = (c: City, rank: number, paper: string | null, ink: string, big = false) => {
       const [x, y] = socket(c);

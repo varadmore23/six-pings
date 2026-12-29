@@ -1,4 +1,11 @@
 date,answer,anchor,outcome,reasons,success_rate
-2026-12-29,tokyo-jp,jp-tyo-as59105.anchors.atlas.ripe.net,accepted,,0.500
-2026-12-29,santiago-cl,cl-scl-as27678.anchors.atlas.ripe.net,accepted,,0.630
-2026-12-29,brisbane-au,au-bne-as4608.anchors.atlas.ripe.net,rejected,answer-slow,
+2026-12-29,tokyo-jp,jp-tyo-as59105.anchors.atlas.ripe.net,accepted,,0.485
+2026-12-29,santiago-cl,cl-scl-as27678.anchors.atlas.ripe.net,accepted,,0.858
+2026-12-29,brisbane-au,au-bne-as4608.anchors.atlas.ripe.net,accepted,,0.775
+2026-12-29,cebu-city-ph,ph-ceb-as135132.anchors.atlas.ripe.net,rejected,too-hard,0.166
+2026-12-29,minneapolis-us,us-mes-as401332.anchors.atlas.ripe.net,rejected,too-hard,0.308
+2026-12-29,johannesburg-za,za-jnb-as37474.anchors.atlas.ripe.net,accepted,,0.857
+2026-12-29,london-gb,uk-lon-as58007.anchors.atlas.ripe.net,accepted,,0.704
+2026-12-29,bogota-co,co-bog-as12008.anchors.atlas.ripe.net,accepted,,0.655
+2026-12-29,phoenix-us,us-phx-as47583.anchors.atlas.ripe.net,accepted,,0.494
+2026-12-29,dededo-village-gu,us-hvo-as152735.anchors.atlas.ripe.net,accepted,,0.524

@@ -1,4 +1,5 @@
 import type { City, Pings, Puzzle } from "../src/rules/types.ts";
+import { distanceKm, hardKm } from "../src/rules/geo.ts";
 import { difficultyOf, successRate } from "../src/rules/solver.ts";
 import type { Anchor } from "./anchors.ts";
 import { ANSWER_MAX_MS, rejectReasons } from "./checks.ts";
@@ -20,6 +21,7 @@ export interface Attempt {
   successRate: number | null;
 }
 
+const MAX_MISPLACED = 3;
 const ANCHORS_PER_CITY = 3;
 const ERRORS_IN_A_ROW = 3;
 /** Faults of one anchor. Anything else is about the place, so another anchor there would not help. */
@@ -44,6 +46,10 @@ export async function bakeOne(anchor: Anchor, answer: City, d: BakeDeps): Promis
 /** Makes a puzzle from a finished measurement, or says why it would be unfair. */
 export function judge(anchor: Omit<Anchor, "fqdn" | "country">, answer: City, all: Pings, d: Pick<BakeDeps, "cities" | "today">): Baked {
   const pings: Pings = Object.fromEntries(d.cities.map((c) => [c.id, all[c.id] ?? null]));
+  // The quick answer city confirms where the server is. So a few impossible replies come from measuring
+  // points that are not where they claim to be. Many of them mean the server is somewhere else after all.
+  const impossible = d.cities.filter((c) => c.id !== answer.id && pings[c.id] !== null && distanceKm(c, anchor) > hardKm(pings[c.id]!));
+  if (impossible.length <= MAX_MISPLACED) for (const c of impossible) pings[c.id] = null;
   const rejected = rejectReasons({ cities: d.cities, pings, answer: answer.id, server: anchor });
   const rate = successRate(d.cities, pings, answer.id);
   if (rejected.length > 0) return rejected.includes("too-hard") ? { rejected, successRate: rate } : { rejected };

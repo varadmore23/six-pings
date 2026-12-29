@@ -18,7 +18,8 @@
     "judge": "tsx tools/judge.ts",
     "grow-map": "tsx tools/freeze-cities.ts",
     "build:vercel": "tsc --noEmit && tsx tools/vercel.ts",
-    "database": "tsx tools/database.ts"
+    "database": "tsx tools/database.ts",
+    "test-page": "tsx tools/test-page.ts"
   },
   "dependencies": {
     "@fontsource-variable/national-park": "^6.0.1",

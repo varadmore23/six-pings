@@ -7,7 +7,7 @@ import { fixture, puzzleFrom } from "./helpers.ts";
 
 const f = fixture("santiago");
 const ids = f.cities.map((c) => c.id);
-const pool = ids.slice(0, 5).map((answer) => puzzleFrom(f, { answer }));
+const pool = ids.slice(0, 30).map((answer) => puzzleFrom(f, { answer }));
 const on = (date: string, answer: string) => ({ ...puzzleFrom(f, { answer }), date, number: 1 });
 
 describe("which puzzles are played where", () => {
@@ -18,7 +18,11 @@ describe("which puzzles are played where", () => {
     expect(s.daily("2027-01-10")).toBeNull();
   });
   test("unlimited play leaves out the puzzles from yesterday to next week", () => {
-    expect(s.free().map((p) => p.answer)).toEqual([ids[0], ids[3], ids[4]]);
+    expect(s.free().map((p) => p.answer)).toEqual([ids[0], ...ids.slice(3, 30)]);
+  });
+  test("while there are few puzzles it leaves out only those being played today", () => {
+    const small = shelf(published, pool.slice(1, 5), () => new Date("2027-01-10T12:00:00Z"));
+    expect(small.free().map((p) => p.answer)).toEqual([ids[2], ids[3], ids[4]]);
   });
 });
 

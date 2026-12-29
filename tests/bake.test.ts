@@ -49,6 +49,15 @@ describe("one puzzle", () => {
     expect(await bakeOne(anchor(), home, { ...deps(again), raw })).toHaveProperty("puzzle");
     expect(again.asked).toEqual([{ target: "good", count: 1 }]);
   });
+  test("a measuring point that is not where it claims to be is left out", async () => {
+    const made = await bakeOne(anchor(), home, deps(replay({ override: { "tokyo-jp": 3, "warsaw-pl": 4 } })));
+    expect(made).toMatchObject({ puzzle: { pings: { "tokyo-jp": null, "warsaw-pl": null, "miami-us": f.pings["miami-us"]! } } });
+  });
+  test("when many cities are too fast, the server itself is misplaced", async () => {
+    const override = Object.fromEntries(["tokyo-jp", "warsaw-pl", "sydney-au", "new-york-us"].map((id) => [id, 3]));
+    expect(Object.keys(override).every((id) => id in f.pings)).toBe(true);
+    expect(await bakeOne(anchor(), home, deps(replay({ override })))).toMatchObject({ rejected: expect.arrayContaining(["faster-than-light"]) });
+  });
   test("an unfair measurement gives its reasons", async () => {
     const r = replay({ override: { "buenos-aires-ar": null } });
     expect(await bakeOne(anchor(), home, deps(r))).toEqual({ rejected: ["missing-near-answer"] });

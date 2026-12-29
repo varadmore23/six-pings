@@ -1,28 +1,18 @@
 import cities from "./data/cities.json";
-import { loadPuzzle } from "./load.ts";
+import { count, h, nth } from "./dom.ts";
+import { ExchangeError, createExchange, type Me, type Round } from "./exchange.ts";
 import { createGauge } from "./gauge.ts";
 import { HEAT_COLOR, createBoard, inkOn, type Board } from "./map/board.ts";
 import { practiceCities, practiceDone, practicePuzzle, practiceSteps } from "./practice.ts";
+import { createRoster } from "./roster.ts";
 import { dayKey } from "./rules/day.ts";
-import { MAX_PINGS, newGame, play, restore } from "./rules/game.ts";
+import { MAX_PINGS, play } from "./rules/game.ts";
 import { distanceKm, hardKm, isRuledOut, likelyKm, shownLimitKm } from "./rules/geo.ts";
 import { shareText } from "./rules/share.ts";
-import type { City, DailyPuzzle, Game, Puzzle, UsedPing } from "./rules/types.ts";
+import type { City, Difficulty, Game, UsedPing } from "./rules/types.ts";
 import { rankFor, warmth } from "./rules/warmth.ts";
 import { createPlayer } from "./sound.ts";
 import { createStore } from "./store.ts";
-
-type Child = Node | string | null | false;
-
-function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...children: Child[]): HTMLElementTagNameMap[K] {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (k === "onclick") el.addEventListener("click", v as EventListener);
-    else if (v !== false && v != null) el.setAttribute(k, v === true ? "" : String(v));
-  }
-  el.append(...children.filter((c): c is Node | string => c !== null && c !== false));
-  return el;
-}
 
 const countries = new Intl.DisplayNames(["en"], { type: "region" });
 const km = (n: number) => `${n.toLocaleString("en-US")} km`;
@@ -30,7 +20,6 @@ const km = (n: number) => `${n.toLocaleString("en-US")} km`;
 const EVERYWHERE_KM = 20_015;
 const limitText = (ms: number) => (hardKm(ms) >= EVERYWHERE_KM ? "could be anywhere" : `within ${km(shownLimitKm(ms))}`);
 const likelyText = (ms: number) => `probably about ${km(Math.round(likelyKm(ms) / 100) * 100)}`;
-const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const weekday = (date: string) =>
   new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
 
@@ -45,18 +34,58 @@ const SPEAKER = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="tr
 const SOUND_ON = `${SPEAKER}<path d="M15.500 9a4.500 4.500 0 0 1 0 6M18.300 6.200a8.500 8.500 0 0 1 0 11.600"/></svg>`;
 const SOUND_OFF = `${SPEAKER}<path d="M16 9.500l5 5M21 9.500l-5 5"/></svg>`;
 
+type Kind = "practice" | "daily" | "free";
+
 interface Session {
+  kind: Kind;
+  id: string;
+  number: number | null;
+  difficulty: Difficulty;
   cities: City[];
-  puzzle: Puzzle;
-  daily: DailyPuzzle | null;
-  game: Game;
+  /** Cities with no reply today. */
+  silent: Set<string>;
+  used: UsedPing[];
+  status: Game["status"];
+  end: Round["end"];
   selected: string | null;
-  /** A ping on its way. It is already spent, but its time is not shown yet. */
-  flying: UsedPing | null;
+  /** The city a ping is on its way from. */
+  flying: City | null;
+  /** The last ping did not get through. */
+  dropped: boolean;
 }
 
-export async function startApp(root: HTMLElement, storage: Storage | null): Promise<void> {
+/** What one ping changes. */
+type After = Pick<Session, "used" | "status" | "end">;
+
+function shotsOf(places: City[], used: Round["used"]): UsedPing[] {
+  return used.flatMap(({ city, ms }) => {
+    const at = places.find((c) => c.id === city);
+    return at ? [{ city: at, ms }] : [];
+  });
+}
+
+const fromRound = (kind: Kind, r: Round): Session => ({
+  kind, id: r.id, number: r.number, difficulty: r.difficulty, cities, silent: new Set(r.silent),
+  used: shotsOf(cities, r.used), status: r.status, end: r.end, selected: null, flying: null, dropped: false,
+});
+
+const newPractice = (): Session => ({
+  kind: "practice", id: "practice", number: null, difficulty: 1, cities: practiceCities,
+  silent: new Set(practiceCities.filter((c) => practicePuzzle.pings[c.id] == null).map((c) => c.id)),
+  used: [], status: "playing", end: null, selected: null, flying: null, dropped: false,
+});
+
+/** Practice needs no server. */
+function practicePing(s: Session, id: string): After {
+  const g = play({ used: s.used.map((u) => u.city.id), status: "playing" }, practicePuzzle, id);
+  const used = shotsOf(s.cities, g.used.map((city) => ({ city, ms: practicePuzzle.pings[city]! })));
+  return { used, status: g.status, end: g.status === "playing" ? null : { answer: practicePuzzle.answer, server: practicePuzzle.server } };
+}
+
+export async function startApp(root: HTMLElement, storage: Storage | null, doFetch?: typeof fetch): Promise<void> {
   const store = createStore(storage);
+  let exchange = createExchange(store.key(), doFetch);
+  let me: Me | null = null;
   const sound = createPlayer(() => store.sound());
   let session: Session | null = null;
   let board: Board | null = null;
@@ -65,21 +94,44 @@ export async function startApp(root: HTMLElement, storage: Storage | null): Prom
 
   const about = h("p", { class: "about" });
   const gauge = createGauge();
+  const roster = createRoster({
+    exchange: () => exchange,
+    date: () => dayKey(new Date()),
+    me: () => me,
+    sound,
+    onMe(next) {
+      me = next;
+      showRecord();
+    },
+    onForget() {
+      store.dropKey();
+      exchange = createExchange(store.key(), doFetch);
+      me = null;
+      void startToday();
+    },
+  });
+  const levers = {
+    daily: h("button", { type: "button", onclick: () => playToday() }, "Today"),
+    free: h("button", { type: "button", onclick: () => playFree() }, "Unlimited"),
+  };
   const mute = h("button", { type: "button", class: "key", "aria-label": "Sound", onclick: toggleSound });
   const frame = h("div", { class: "frame" });
   const panel = h("section", { class: "shelf" });
   const spoken = h("p", { class: "spoken", "aria-live": "polite" });
   const stage = h("div", { class: "stage" },
     h("header", {},
-      h("div", { class: "plate" }, h("h1", {}, "Six Pings"), about),
+      h("h1", {}, "Six Pings"),
+      h("div", { class: "desk" }, h("div", { class: "lever", role: "group", "aria-label": "Puzzles" }, levers.daily, levers.free), about),
       h("div", { class: "keys" }, mute,
-        h("button", { type: "button", class: "key", "aria-label": "How to play", onclick: () => { sound.play("key"); startPractice(); } }, "?")),
+        h("button", { type: "button", class: "key", "aria-label": "How to play", onclick: () => { sound.play("key"); startPractice(); } }, "?"),
+        h("button", { type: "button", class: "key ranks", "aria-label": "Leaderboard", onclick: () => { sound.play("key"); roster.open(session?.kind === "free" ? "run" : "day"); } }, h("i"), h("i"), h("i"))),
       gauge.el),
     frame,
     panel);
   root.append(
     stage,
     spoken,
+    roster.el,
     h("footer", {},
       "Real ping times, measured with ", h("a", { href: "https://globalping.io" }, "Globalping"),
       " against ", h("a", { href: "https://atlas.ripe.net" }, "RIPE Atlas"), " anchors. Map from ",
@@ -104,72 +156,98 @@ export async function startApp(root: HTMLElement, storage: Storage | null): Prom
     board = createBoard({ stage, frame, cities: places, cords, sound, onSelect: select, onPlug: (id) => void ping(id) });
   }
 
-  function open(next: Omit<Session, "flying">): void {
+  function open(next: Session): void {
     visit++;
-    session = { ...next, flying: null };
+    session = next;
     spoken.textContent = "";
-    newBoard(next.cities, next.daily ? MAX_PINGS : practiceSteps.length);
+    showLever(next.kind);
+    newBoard(next.cities, next.kind === "practice" ? practiceSteps.length : MAX_PINGS);
     render();
-    const last = usedPings(session).at(-1);
-    if (last) showLast(session, last);
+    const last = next.used.at(-1);
+    if (last) showLast(next, last);
     if (last) board!.focus();
-    else if (!next.daily) board!.look(next.cities.find((c) => c.id === practiceSteps[0].city)!);
+    else if (next.kind === "practice") board!.look(next.cities.find((c) => c.id === practiceSteps[0].city)!);
     scrollTo(0, 0);
   }
 
+  function showLever(kind: Kind): void {
+    levers.daily.setAttribute("aria-pressed", String(kind === "daily"));
+    levers.free.setAttribute("aria-pressed", String(kind === "free"));
+  }
+
+  const isFound = (s: Session, u: UsedPing): boolean => s.status === "won" && u.city.id === s.end?.answer;
+
   function showLast(s: Session, u: UsedPing): void {
-    const { heat, word } = warmth(u.ms, u.city.id === s.puzzle.answer);
+    const { heat, word } = warmth(u.ms, isFound(s, u));
     gauge.show(u.ms);
     gauge.land(heat, word);
   }
 
-  function startPractice(): void {
-    open({ cities: practiceCities, puzzle: practicePuzzle, daily: null, game: newGame(), selected: null });
-  }
+  const startPractice = () => open(newPractice());
 
-  async function startToday(): Promise<void> {
+  async function load(kind: "daily" | "free", wait: string, ask: () => Promise<Round>): Promise<void> {
     store.markIntro();
     const mine = ++visit;
     session = null;
     about.textContent = "";
+    stage.classList.remove("over");
+    showLever(kind);
     newBoard(cities, 0);
-    panel.replaceChildren(h("p", { class: "say", role: "status" }, "Loading today's puzzle"));
-    const date = dayKey(new Date());
-    const daily = await loadPuzzle(date);
+    panel.replaceChildren(h("p", { class: "say", role: "status" }, wait));
+    let round: Round | null = null;
+    let trouble = "";
+    try {
+      // The record is only an extra, so the puzzle opens without it.
+      [round] = await Promise.all([ask(), refreshMe()]);
+    } catch (e) {
+      trouble = e instanceof ExchangeError ? e.message : "offline";
+    }
     if (mine !== visit) return;
-    if (daily) open({ cities, puzzle: daily, daily, game: restore(daily, store.game(date)), selected: null });
-    else showLate();
+    if (round) open(fromRound(kind, round));
+    else showLate(kind, trouble);
   }
+  const startToday = () => load("daily", "Loading today's puzzle", () => exchange.round(dayKey(new Date())));
+  const startFree = () => load("free", "Loading a puzzle", () => exchange.next());
   const playToday = () => {
     sound.play("key");
     void startToday();
   };
+  const playFree = () => {
+    sound.play("key");
+    void startFree();
+  };
 
-  function showLate(): void {
+  async function refreshMe(): Promise<void> {
+    try {
+      me = await exchange.me(dayKey(new Date()));
+    } catch {
+      // The record stays as it was.
+    }
+  }
+
+  function showLate(kind: "daily" | "free", trouble: string): void {
+    const [title, text] =
+      trouble === "offline" ? ["The exchange did not answer", "Your connection may have dropped. Try again in a moment."]
+      : trouble === "not-open" ? ["That day is not open", "Check the date on this device, then try again."]
+      : kind === "daily" ? ["Today's puzzle is late", "It has not been published yet. Try again in a while."]
+      : ["No puzzles to play", "None have been published yet. Try again in a while."];
     panel.replaceChildren(
-      h("div", { class: "say" },
-        h("h2", {}, "Today's puzzle is late"),
-        h("p", {}, "It has not been published yet, or your connection dropped. Try again in a while.")),
+      h("div", { class: "say" }, h("h2", {}, title), h("p", {}, text)),
       h("div", { class: "actions" },
-        h("button", { type: "button", class: "main", onclick: playToday }, "Try again"),
+        h("button", { type: "button", class: "main", onclick: kind === "daily" ? playToday : playFree }, "Try again"),
         h("button", { type: "button", class: "side", onclick: () => { sound.play("key"); startPractice(); } }, "Play the practice game")),
     );
   }
 
-  const usedPings = (s: Session): UsedPing[] =>
-    s.game.used.flatMap((id) => {
-      const city = s.cities.find((c) => c.id === id);
-      const ms = s.puzzle.pings[id];
-      return city && ms != null ? [{ city, ms }] : [];
-    });
   /** Cities that could still win: not ruled out, not pinged, not silent. */
   const stillIn = (s: Session, used: UsedPing[]): number =>
-    s.cities.filter((c) => s.puzzle.pings[c.id] != null && !used.some((u) => u.city.id === c.id) && !isRuledOut(c, used)).length;
+    s.cities.filter((c) => !s.silent.has(c.id) && !used.some((u) => u.city.id === c.id) && !isRuledOut(c, used)).length;
+  const canPing = (s: Session, id: string): boolean =>
+    s.status === "playing" && !s.flying && !s.silent.has(id) && !s.used.some((u) => u.city.id === id);
 
   function select(id: string): void {
     const s = session;
-    if (!s?.daily || s.flying || s.game.status !== "playing") return;
-    if (s.puzzle.pings[id] == null || s.game.used.includes(id)) return;
+    if (!s || s.kind === "practice" || !canPing(s, id)) return;
     s.selected = id;
     sound.play("lift");
     render();
@@ -177,43 +255,57 @@ export async function startApp(root: HTMLElement, storage: Storage | null): Prom
 
   async function ping(id: string): Promise<void> {
     const s = session;
-    if (!s || s.flying) return;
-    const after = play(s.game, s.puzzle, id);
-    if (after === s.game) return;
-    const u: UsedPing = { city: s.cities.find((c) => c.id === id)!, ms: s.puzzle.pings[id]! };
-    // Saved before the show starts, so a reload mid-flight cannot win the ping back.
-    if (s.daily) {
-      store.save(s.daily.date, after);
-      store.finish(s.daily.date, after);
-    }
-    s.flying = u;
+    if (!s || !canPing(s, id)) return;
+    const city = s.cities.find((c) => c.id === id)!;
+    s.flying = city;
     s.selected = id;
+    s.dropped = false;
     render();
+    let after: After;
+    try {
+      // The server counts the ping before the show starts, so a reload mid-flight cannot win it back.
+      const r = s.kind === "practice" ? practicePing(s, id) : await exchange.ping(s.id, id);
+      after = "id" in r ? fromRound(s.kind, r as Round) : (r as After);
+    } catch (e) {
+      if (session !== s) return;
+      s.flying = null;
+      if (e instanceof ExchangeError && e.message !== "offline") {
+        // This game went on somewhere else, such as in another tab. Show it as it is now.
+        void (s.kind === "daily" ? startToday() : startFree());
+        return;
+      }
+      s.dropped = true;
+      render();
+      return;
+    }
+    if (session !== s) return;
+    const u = after.used.find((x) => x.city.id === id)!;
+    const record = after.status === "playing" || s.kind === "practice" ? null : refreshMe();
     gauge.show(0);
     await board!.connect(u, (part) => gauge.show(u.ms * part));
     if (session !== s) return;
     land(s, u, after);
+    await record;
+    if (record && session === s) showRecord();
   }
 
-  function land(s: Session, u: UsedPing, after: Game): void {
-    const before = stillIn(s, usedPings(s));
-    s.game = after;
-    s.flying = null;
-    s.selected = null;
+  function land(s: Session, u: UsedPing, after: After): void {
+    const before = stillIn(s, s.used);
+    Object.assign(s, after, { flying: null, selected: null });
     render();
     board!.focus();
     showLast(s, u);
 
-    const { heat, word } = warmth(u.ms, u.city.id === s.puzzle.answer);
-    if (after.status === "won") sound.play("win", { pings: after.used.length });
-    else if (after.status === "lost") sound.play("lose");
+    const { heat, word } = warmth(u.ms, isFound(s, u));
+    if (s.status === "won") sound.play("win", { pings: s.used.length });
+    else if (s.status === "lost") sound.play("lose");
     else if (heat !== "found") {
       sound.play(heat);
-      sound.play("relays", { out: before - stillIn(s, usedPings(s)) });
+      sound.play("relays", { out: before - stillIn(s, s.used) });
     }
 
     spoken.textContent = `${u.city.name}: ${Math.round(u.ms)} milliseconds. ${word}. ${heat === "found" ? "" : `${limitText(u.ms)}, ${likelyText(u.ms)}.`}`;
-    const playing = after.status === "playing";
+    const playing = s.status === "playing";
     panel.querySelector<HTMLElement>(playing ? "select, button.main" : "h2")?.focus({ preventScroll: true });
     if (!playing) scrollTo(0, 0);
   }
@@ -221,30 +313,29 @@ export async function startApp(root: HTMLElement, storage: Storage | null): Prom
   function render(): void {
     const s = session;
     if (!s) return;
-    const used = usedPings(s);
-    const over = s.game.status !== "playing";
+    const over = s.status !== "playing";
+    const run = me?.run ?? 0;
     about.replaceChildren(
-      ...(s.daily
-        ? [h("strong", {}, `No. ${s.daily.number}`), h("span", {}, weekday(s.daily.date)), level(s.daily.difficulty)]
-        : [h("strong", {}, "Practice")]),
+      ...(s.kind === "practice" ? [h("strong", {}, "Practice")]
+        : s.kind === "daily" ? [h("strong", {}, `No. ${s.number}`), h("span", {}, weekday(s.id)), level(s.difficulty)]
+        : [run > 0 && !over ? h("span", {}, `${run} won in a row`) : "", level(s.difficulty)]),
     );
-    const board = showOnBoard(s, used);
-    stage.classList.toggle("over", over && s.daily !== null);
-    panel.replaceChildren(...(!s.daily ? lesson(s, used) : over ? result(s, used) : turn(s, used)));
+    const board = showOnBoard(s);
+    stage.classList.toggle("over", over && s.kind !== "practice");
+    panel.replaceChildren(...(s.kind === "practice" ? lesson(s) : over ? [result(s)] : turn(s)));
     board();
   }
 
   /** Updates the board now, and returns a step to run once the shelf is drawn, so that cords find their holes. */
-  function showOnBoard(s: Session, used: UsedPing[]): () => void {
-    const over = s.game.status !== "playing";
+  function showOnBoard(s: Session): () => void {
     const update = () =>
       board!.update({
-        used,
-        disabled: s.cities.filter((c) => s.puzzle.pings[c.id] == null).map((c) => c.id),
+        used: s.used,
+        disabled: [...s.silent],
         selected: s.selected,
-        answer: over ? s.puzzle.answer : null,
-        won: s.game.status === "won",
-        only: s.daily ? null : (practiceSteps[s.game.used.length]?.city ?? null),
+        answer: s.end?.answer ?? null,
+        won: s.status === "won",
+        only: s.kind === "practice" ? (practiceSteps[s.used.length]?.city ?? null) : null,
         locked: s.flying !== null,
       });
     update();
@@ -255,8 +346,9 @@ export async function startApp(root: HTMLElement, storage: Storage | null): Prom
     h("span", { class: "level", role: "img", "aria-label": `Difficulty ${n} of 5` },
       "Difficulty", ...Array.from({ length: 5 }, (_, i) => h("i", { class: i < n ? "on" : false })));
 
-  const row = (s: Session, { city, ms }: UsedPing, hole: boolean): HTMLElement => {
-    const found = city.id === s.puzzle.answer;
+  const row = (s: Session, u: UsedPing, hole: boolean): HTMLElement => {
+    const { city, ms } = u;
+    const found = isFound(s, u);
     const color = HEAT_COLOR[warmth(ms, found).heat];
     return h("li", { style: `--cord:${color};--on:${inkOn(color)};--len:${city.name.length}` },
       hole ? h("span", { class: "hole" }) : null,
@@ -266,8 +358,9 @@ export async function startApp(root: HTMLElement, storage: Storage | null): Prom
   };
 
   /** One place on the shelf for every cord. The board reads where the holes are. */
-  function shelf(s: Session, used: UsedPing[]): HTMLElement {
-    const total = s.daily ? MAX_PINGS : practiceSteps.length;
+  function shelf(s: Session): HTMLElement {
+    const { used } = s;
+    const total = s.kind === "practice" ? practiceSteps.length : MAX_PINGS;
     const rows = used.map((u) => row(s, u, true));
     const taken = new Set(used.map((u) => Math.max(0, board!.cordOf(u.city.id))));
     // Holes stay in cord order in the page, because the board counts them that way.
@@ -277,17 +370,20 @@ export async function startApp(root: HTMLElement, storage: Storage | null): Prom
   }
 
   function pingButton(s: Session, long = false): HTMLElement {
-    const id = s.selected ?? (s.daily ? null : practiceSteps[s.game.used.length]?.city) ?? null;
+    const id = s.selected ?? (s.kind === "practice" ? practiceSteps[s.used.length]?.city : null) ?? null;
     const name = s.cities.find((c) => c.id === id)?.name;
-    if (s.flying) return h("button", { type: "button", class: "main", disabled: true, "aria-label": `Pinging ${name}` }, "Calling");
+    if (s.flying) return h("button", { type: "button", class: "main", disabled: true, "aria-label": `Pinging ${s.flying.name}` }, "Calling");
     return h("button", { type: "button", class: "main", disabled: !name, "aria-label": name && !long ? `Ping from ${name}` : null, onclick: () => void ping(id!) },
       long ? `Ping from ${name}` : "Ping");
   }
 
-  function turn(s: Session, used: UsedPing[]): HTMLElement[] {
+  function turn(s: Session): HTMLElement[] {
+    const { used } = s;
     const last = used.at(-1);
     const left = stillIn(s, used);
-    const say = !last
+    const say = s.dropped
+      ? h("p", { class: "say", role: "status" }, h("strong", {}, "The line dropped."), " Try the same city again. It will not cost a second ping.")
+      : !last
       ? h("p", { class: "say" }, "A server is hidden near one of these sockets. Pull up a cord and plug into a city. Reach the closest city within six pings to win.")
       : h("p", { class: "say" },
           h("strong", {}, `${warmth(last.ms, false).word}.`),
@@ -296,14 +392,14 @@ export async function startApp(root: HTMLElement, storage: Storage | null): Prom
             : ` The server is ${limitText(last.ms)} of ${last.city.name}. `,
           h("b", {}, `${count(stillIn(s, used.slice(0, -1)) - left, "city", "cities")} out, ${left} left.`),
           used.length <= 2 ? h("span", { class: "hint" }, "Bright lamps: probably about here. Dead lamps: ruled out.") : null);
-    return [shelf(s, used), say, chooser(s, used)];
+    return [shelf(s), say, chooser(s)];
   }
 
-  function chooser(s: Session, used: UsedPing[]): HTMLElement {
+  function chooser(s: Session): HTMLElement {
     const options = [...s.cities].sort((a, b) => a.name.localeCompare(b.name)).map((c) => {
-      const silent = s.puzzle.pings[c.id] == null;
-      const done = s.game.used.includes(c.id);
-      const note = silent ? " (no reply today)" : done ? " (pinged)" : isRuledOut(c, used) ? " (ruled out)" : "";
+      const silent = s.silent.has(c.id);
+      const done = s.used.some((u) => u.city.id === c.id);
+      const note = silent ? " (no reply today)" : done ? " (pinged)" : isRuledOut(c, s.used) ? " (ruled out)" : "";
       return h("option", { value: c.id, disabled: silent || done, selected: c.id === s.selected },
         `${c.name}, ${countries.of(c.country) ?? c.country}${note}`);
     });
@@ -314,18 +410,18 @@ export async function startApp(root: HTMLElement, storage: Storage | null): Prom
       sound.play("lift");
       // Changing the button in place keeps the list focused, so arrow keys go on working.
       panel.querySelector("button.main")?.replaceWith(pingButton(s));
-      showOnBoard(s, used);
+      showOnBoard(s);
       const city = s.cities.find((c) => c.id === s.selected);
       if (city) board!.look(city);
     });
     return h("div", { class: "choose" }, picker, pingButton(s));
   }
 
-  function lesson(s: Session, used: UsedPing[]): HTMLElement[] {
-    const step = practiceSteps[s.game.used.length];
+  function lesson(s: Session): HTMLElement[] {
+    const step = practiceSteps[s.used.length];
     const { title, text } = step ?? practiceDone;
     return [
-      shelf(s, used),
+      shelf(s),
       h("div", { class: "say" }, h("h2", { tabindex: "-1" }, title), h("p", {}, text)),
       h("div", { class: "actions" },
         step ? pingButton(s, true) : null,
@@ -333,35 +429,77 @@ export async function startApp(root: HTMLElement, storage: Storage | null): Prom
     ];
   }
 
-  function result(s: Session, used: UsedPing[]): HTMLElement[] {
-    const daily = s.daily!;
-    const home = s.cities.find((c) => c.id === daily.answer)!;
-    const won = s.game.status === "won";
-    const slowest = used.filter((u) => u.city.id !== daily.answer).sort((a, b) => b.ms - a.ms)[0];
-    const detour = slowest && hardKm(slowest.ms) / distanceKm(slowest.city, daily.server);
-    const stats = store.stats();
-    const most = Math.max(1, ...stats.wins);
-    const newer = dayKey(new Date()) !== daily.date;
-    const shared = h("p", { class: "shared", role: "status" });
-    const ticket = h("div", { class: "ticket" },
+  function result(s: Session): HTMLElement {
+    const { used } = s;
+    const { answer, server } = s.end!;
+    const home = s.cities.find((c) => c.id === answer);
+    const won = s.status === "won";
+    const slowest = used.filter((u) => u.city.id !== answer).sort((a, b) => b.ms - a.ms)[0];
+    const detour = slowest && hardKm(slowest.ms) / distanceKm(slowest.city, server);
+    return h("div", { class: "ticket" },
       h("div", { class: "verdict" },
-        h("h2", { tabindex: "-1" }, won ? `Found it in ${used.length}` : `It was ${home.name}`),
+        h("h2", { tabindex: "-1" }, won ? `Found it in ${used.length}` : `It was ${home?.name ?? server.city}`),
         h("p", { class: "stamp" }, won ? rankFor(used.length) : "Line busy"),
-        h("p", {}, `The server is in ${daily.server.city}, run by ${daily.server.company}.`),
+        h("p", {}, `The server is in ${server.city}, run by ${server.company}.`),
         slowest ? h("p", {}, `Your slowest ping, from ${slowest.city.name}, may have travelled up to ${detour!.toFixed(1)} times the straight-line distance.`) : null),
       h("ol", { class: "calls", "aria-label": "Your pings" }, ...used.map((u) => row(s, u, false))),
-      h("div", { class: "record" },
-        h("p", {}, h("b", {}, String(stats.streak)), " day streak"),
-        h("p", {}, h("b", {}, String(stats.played)), " played"),
-        h("ol", { "aria-label": "Wins by number of pings" }, ...stats.wins.map((n, i) =>
-          h("li", { class: won && i === used.length - 1 ? "today" : false },
-            h("span", { class: "bar", style: `--part:${n / most}` }, String(n))))),
-        h("div", { class: "actions" },
-          newer ? h("button", { type: "button", class: "main newer", onclick: playToday }, "Play the new puzzle") : null,
-          h("button", { type: "button", class: newer ? "side" : "main", onclick: () => { sound.play("key"); void share(shareText(s.game, daily), shared); } }, "Share result")),
-        shared,
-        newer ? null : h("p", { class: "next" }, "Next puzzle in ", h("b", { class: "clock" }, untilMidnight()))));
-    return [ticket];
+      record(s));
+  }
+
+  /** Redraws only the record, so the ticket is not printed again. */
+  function showRecord(): void {
+    const old = panel.querySelector(".record");
+    // A note such as "Copied" stays where it is.
+    const note = old?.querySelector(".shared")?.textContent ?? "";
+    if (!session || !old) return;
+    const next = record(session);
+    next.querySelector(".shared")!.textContent = note;
+    old.replaceWith(next);
+  }
+
+  function record(s: Session): HTMLElement {
+    const won = s.status === "won";
+    const newer = s.kind === "daily" && dayKey(new Date()) !== s.id;
+    const shared = h("p", { class: "shared", role: "status" });
+    const place = h("span", { class: "place" });
+    const kind = s.kind === "daily" ? "day" : "run";
+    if (won && me?.name) void showPlace(place, kind, s);
+    const button = (style: "main" | "side", text: string, go: () => void) => h("button", { type: "button", class: style, onclick: go }, text);
+    const press = (go: () => void) => () => { sound.play("key"); go(); };
+    const shareButton = (style: "main" | "side") => button(style, "Share result", press(() => void share(shareText(s), shared)));
+    const wins = me?.wins ?? Array<number>(MAX_PINGS).fill(0);
+    const most = Math.max(1, ...wins);
+    const facts = s.kind === "daily"
+      ? [h("p", {}, h("b", {}, String(me?.streak ?? 0)), " day streak"),
+         h("p", {}, h("b", {}, String(me?.played ?? 0)), " played"),
+         h("ol", { "aria-label": "Wins by number of pings" }, ...wins.map((n, i) =>
+           h("li", { class: won && i === s.used.length - 1 ? "today" : false },
+             h("span", { class: "bar", style: `--part:${n / most}` }, String(n)))))]
+      : [h("p", {}, h("b", {}, String(me?.run ?? 0)), " in a row"),
+         h("p", {}, h("b", {}, String(me?.bestRun ?? 0)), " best run")];
+    return h("div", { class: "record" },
+      ...facts,
+      won && me && !me.name ? roster.nameForm() : null,
+      h("div", { class: "actions" },
+        newer ? h("button", { type: "button", class: "main newer", onclick: playToday }, "Play the new puzzle") : null,
+        s.kind === "free" ? button("main", "Next puzzle", playFree) : null,
+        shareButton(newer || s.kind === "free" ? "side" : "main"),
+        h("div", { class: "pair" },
+          button("side", "Leaderboard", press(() => roster.open(kind))),
+          s.kind === "daily" ? button("side", "Play unlimited", playFree) : null)),
+      place,
+      shared,
+      s.kind === "free" || newer ? null : h("p", { class: "next" }, "Next puzzle in ", h("b", { class: "clock" }, untilMidnight())));
+  }
+
+  async function showPlace(el: HTMLElement, kind: "day" | "run", s: Session): Promise<void> {
+    try {
+      const { rows } = await exchange.board(kind, kind === "day" ? s.id : dayKey(new Date()));
+      const mine = rows.find((r) => r.you);
+      if (mine) el.textContent = kind === "day" ? `${nth(mine.rank)} today` : `${nth(mine.rank)} longest run`;
+    } catch {
+      // The place is only an extra.
+    }
   }
 
   async function share(text: string, note: HTMLElement): Promise<void> {
@@ -386,10 +524,10 @@ export async function startApp(root: HTMLElement, storage: Storage | null): Prom
     const clock = panel.querySelector(".clock");
     if (clock) clock.textContent = untilMidnight();
     const s = session;
-    if (!s?.daily || s.flying || s.daily.date === dayKey(new Date())) return;
-    if (s.game.status !== "playing") {
-      if (!panel.querySelector(".newer")) render();
-    } else if (s.game.used.length === 0) void startToday();
+    if (s?.kind !== "daily" || s.flying || s.id === dayKey(new Date())) return;
+    if (s.status !== "playing") {
+      if (!panel.querySelector(".newer")) showRecord();
+    } else if (s.used.length === 0) void startToday();
   };
   setInterval(checkDay, 1000);
   document.addEventListener("visibilitychange", checkDay);

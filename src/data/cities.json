@@ -735,13 +735,6 @@
   "lon": -106.67
  },
  {
-  "id": "sheridan-us",
-  "name": "Sheridan",
-  "country": "US",
-  "lat": 44.8,
-  "lon": -106.96
- },
- {
   "id": "taganrog-ru",
   "name": "Taganrog",
   "country": "RU",
@@ -873,13 +866,6 @@
   "country": "RO",
   "lat": 47.05,
   "lon": 21.92
- },
- {
-  "id": "spokane-us",
-  "name": "Spokane",
-  "country": "US",
-  "lat": 47.68,
-  "lon": -117.12
  },
  {
   "id": "columbus-us",
@@ -1111,13 +1097,6 @@
   "country": "BR",
   "lat": -27.36,
   "lon": -53.39
- },
- {
-  "id": "guilin-cn",
-  "name": "Guilin",
-  "country": "CN",
-  "lat": 25.28,
-  "lon": 110.29
  },
  {
   "id": "jalandhar-in",

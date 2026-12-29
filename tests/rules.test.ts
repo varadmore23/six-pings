@@ -1,13 +1,12 @@
 import { describe, expect, test } from "vitest";
 import { distanceKm, hardKm, isRuledOut, likelyKm, shownLimitKm } from "../src/rules/geo.ts";
-import { newGame, play, restore } from "../src/rules/game.ts";
+import { newGame, play } from "../src/rules/game.ts";
 import { shareText } from "../src/rules/share.ts";
 import { FIRST_DAY, addDays, dayKey, puzzleNumber } from "../src/rules/day.ts";
 import { fixture, puzzleFrom } from "./helpers.ts";
 
 const santiago = fixture("santiago");
 const puzzle = puzzleFrom(santiago);
-const daily = { ...puzzle, number: 12, date: "2027-01-15" };
 const playAll = (ids: string[], p = puzzle) => ids.reduce((g, id) => play(g, p, id), newGame());
 const wrong = santiago.cities.map((c) => c.id).filter((id) => id !== puzzle.answer);
 
@@ -57,30 +56,16 @@ describe("game", () => {
   });
 });
 
-describe("a saved game", () => {
-  test("is replayed, so its status always fits its pings", () => {
-    const used = [...wrong.slice(0, 2), puzzle.answer];
-    expect(restore(puzzle, { used, status: "won" })).toEqual({ used, status: "won" });
-    expect(restore(puzzle, { used: [], status: "won" })).toEqual(newGame());
-    expect(restore(puzzle, { used: wrong.slice(0, 6), status: "playing" }).status).toBe("lost");
-    expect(restore(puzzle, { used: ["atlantis", wrong[0]!], status: "playing" }).used).toEqual([wrong[0]]);
-  });
-});
-
 describe("share text", () => {
+  const shots = (...ms: number[]) => ms.map((m) => ({ ms: m }));
   test("shows speed bands and the count, no names", () => {
-    const g = playAll(["fortaleza-br", "sao-paulo-br", "buenos-aires-ar", "santiago-cl"]);
-    expect(shareText(g, daily)).toBe("Six Pings #12  4/6\n🟨🟧🟧🟩");
+    expect(shareText({ used: shots(89, 49, 22, 2), status: "won", number: 12 })).toBe("Six Pings #12  4/6\n🟨🟧🟧🟩");
   });
-  test("a loss reads X/6", () => {
-    expect(shareText(playAll(wrong.slice(0, 6)), daily)).toMatch(/^Six Pings #12  X\/6\n/);
+  test("a loss reads X/6, and unlimited puzzles have no number", () => {
+    expect(shareText({ used: shots(200, 200, 200, 200, 200, 3), status: "lost", number: null })).toBe("Six Pings unlimited  X/6\n🟦🟦🟦🟦🟦🟥");
   });
   test("bands switch on the rounded milliseconds the player sees", () => {
-    const ms = [119.5, 119.4, 49.5, 49.4, 14.5, 14.4];
-    const pings = Object.fromEntries(ms.map((m, i) => [`c${i}`, m]));
-    const p = { ...daily, answer: "zz", pings: { ...pings, zz: 1 } };
-    const g = ms.reduce((acc, _, i) => play(acc, p, `c${i}`), newGame());
-    expect(shareText(g, p).split("\n")[1]).toBe("🟦🟨🟨🟧🟧🟥");
+    expect(shareText({ used: shots(119.5, 119.4, 49.5, 49.4, 14.5, 14.4), status: "lost", number: 1 }).split("\n")[1]).toBe("🟦🟨🟨🟧🟧🟥");
   });
 });
 

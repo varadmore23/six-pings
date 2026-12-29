@@ -12,7 +12,3 @@ export function play(g: Game, p: Puzzle, cityId: string): Game {
   const status = cityId === p.answer ? "won" : used.length >= MAX_PINGS ? "lost" : "playing";
   return { used, status };
 }
-
-/** Rebuilds a saved game by playing it again, so damaged saves cannot claim a win. */
-export const restore = (p: Puzzle, saved: Game): Game =>
-  saved.used.reduce((g, id) => play(g, p, id), newGame());

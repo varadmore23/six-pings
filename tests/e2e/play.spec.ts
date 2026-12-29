@@ -2,25 +2,49 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import cities from "../../src/data/cities.json" with { type: "json" };
 import { place } from "../../src/map/plane.ts";
-import { encode } from "../../src/rules/codec.ts";
+import { createApi } from "../../server/api.ts";
+import { memoryStore } from "../../server/memory.ts";
 import type { Puzzle } from "../../src/rules/types.ts";
 
 const santiago = JSON.parse(readFileSync(new URL("../fixtures/daily-santiago.json", import.meta.url), "utf8")) as Puzzle;
-const day = (date: string, number: number) => encode({ ...santiago, date, number });
 const MISSES = ["Fortaleza", "Sao Paulo", "Buenos Aires", "Lima", "La Paz", "Cordoba"];
+
+/** The real game server, with its own memory and clock, answering the page's requests. */
+async function serve(page: Page, o: { missing?: boolean; time?: string } = {}) {
+  const clock = { now: new Date(o.time ?? "2027-01-04T10:00:00+13:00") };
+  const state = { offline: false, slow: null as Promise<void> | null };
+  const api = createApi({
+    store: memoryStore(),
+    daily: (date) => (o.missing ? null : { ...santiago, date, number: date === "2027-01-04" ? 1 : 2 }),
+    free: () => [santiago],
+    cities: cities.map((c) => c.id),
+    now: () => clock.now,
+  });
+  const ask = (method: string, path: string, key: string, body?: unknown) =>
+    api(new Request(`http://x.test/api/${path}`, { method, headers: { authorization: `Bearer ${key.padEnd(20, "x")}` }, body: body ? JSON.stringify(body) : undefined }));
+  await page.route("**/api/**", async (r) => {
+    await state.slow;
+    if (state.offline) return r.abort();
+    const req = r.request();
+    const res = await api(new Request(req.url(), { method: req.method(), headers: await req.allHeaders(), body: req.postData() ?? undefined }));
+    await r.fulfill({ status: res.status, contentType: "application/json", body: await res.text() });
+  });
+  /** Another player, who wins today after `misses` wrong cities. */
+  const rival = async (name: string, misses: number) => {
+    await ask("PUT", "me", name, { name });
+    for (const city of [...["lima-pe", "la-paz-bo", "tokyo-jp"].slice(0, misses), "santiago-cl"]) await ask("POST", "rounds/2027-01-04/pings", name, { city });
+  };
+  return { clock, state, rival };
+}
 
 async function open(page: Page, o: { intro?: boolean; missing?: boolean; time?: string } = {}) {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.clock.install({ time: new Date(o.time ?? "2027-01-04T10:00:00+13:00") });
-  await page.route("**/puzzles/*.json", (r) => {
-    const date = r.request().url().match(/(\d{4}-\d\d-\d\d)\.json/)![1]!;
-    if (o.missing) return r.fulfill({ status: 404, body: "" });
-    return r.fulfill({ body: day(date, date === "2027-01-04" ? 1 : 2) });
-  });
+  const server = await serve(page, o);
   if (!o.intro) await page.addInitScript(() => localStorage.setItem("six-pings:intro", "true"));
   await page.goto("/");
-  return errors;
+  return { errors, ...server };
 }
 const picker = (page: Page) => page.getByLabel("Choose a city");
 const pingButton = (page: Page) => page.getByRole("button", { name: /^Ping from/ });
@@ -57,13 +81,13 @@ async function copied(page: Page) {
 }
 
 test("a full win, with share text", async ({ page }) => {
-  const errors = await open(page);
+  const { errors } = await open(page);
   await expect(page.getByText("No. 1")).toBeVisible();
   await expect(page.getByText("Monday")).toBeVisible();
   await expect(page.getByLabel("Difficulty 4 of 5")).toBeVisible();
   await ping(page, "Fortaleza");
   await expect(rows(page).first()).toContainText("102 ms");
-  await expect(rows(page).first()).toContainText("within 10,200 km, probably about 4,900 km");
+  await expect(rows(page).first()).toContainText("within 10,200 km, probably about 5,900 km");
   await expect(page.getByText(/^Lukewarm\. .*cities out, \d+ left\./)).toBeVisible();
   for (const c of ["Sao Paulo", "Buenos Aires", "Santiago"]) await ping(page, c);
   await expect(page.getByRole("heading", { name: "Found it in 4" })).toBeVisible();
@@ -139,8 +163,10 @@ test("a missing puzzle says so and offers practice", async ({ page }) => {
 });
 
 test("a game running past midnight keeps its number, then offers the new one", async ({ page }) => {
-  await open(page, { time: "2027-01-04T23:59:00+13:00" });
+  const { clock } = await open(page, { time: "2027-01-04T23:59:00+13:00" });
   await ping(page, "Fortaleza");
+  await expect(rows(page)).toHaveCount(1);
+  clock.now = new Date("2027-01-05T00:04:00+13:00");
   await page.clock.fastForward("05:00");
   await expect(page.getByText("No. 1")).toBeVisible();
   await expect(page.getByRole("button", { name: "Play the new puzzle" })).toHaveCount(0);
@@ -187,6 +213,18 @@ test("practice can be skipped", async ({ page }) => {
   await expect(page.getByText("No. 1")).toBeVisible();
 });
 
+for (const [name, width, height] of [["a short phone", 360, 640], ["a phone on its side", 844, 390]] as const)
+  test(`every control fits on ${name}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page);
+    const button = page.locator("button.main");
+    await expect(button).toBeInViewport({ ratio: 1 });
+    await ping(page, "Tokyo");
+    await expect(rows(page)).toHaveCount(1);
+    await expect(button).toBeInViewport({ ratio: 1 });
+    await expect(lever(page, "Unlimited")).toBeInViewport({ ratio: 1 });
+  });
+
 test("nothing spills sideways, and the result page ends with its last line", async ({ page }) => {
   await open(page);
   const spill = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
@@ -200,7 +238,7 @@ test("nothing spills sideways, and the result page ends with its last line", asy
 });
 
 test("pulling a cord to a city pings it", async ({ page }) => {
-  const errors = await open(page);
+  const { errors } = await open(page);
   await pull(page, await spot(page, "johannesburg-za"));
   await expect(rows(page)).toHaveCount(0);
   await page.mouse.up();
@@ -255,18 +293,15 @@ test("a finished game left open past midnight redraws once, keeping what is on s
   await expect(page.getByText("Copied")).toBeVisible();
 });
 
-test("a slow download says so, and does not interrupt practice", async ({ page }) => {
-  await open(page);
+test("a slow connection says so, and does not interrupt practice", async ({ page }) => {
+  const { state } = await open(page);
   let release = () => {};
-  await page.route("**/puzzles/*.json", async (r) => {
-    await new Promise<void>((done) => (release = done));
-    await r.fulfill({ body: day("2027-01-04", 1) });
-  });
+  state.slow = new Promise((done) => (release = done));
   await page.reload();
   await expect(page.getByText("Loading today's puzzle")).toBeVisible();
   await page.getByRole("button", { name: "How to play" }).click();
   await expect(pingButton(page)).toHaveText("Ping from Fortaleza");
-  const arrived = page.waitForResponse("**/puzzles/*.json");
+  const arrived = page.waitForResponse("**/api/rounds/2027-01-04");
   release();
   await arrived;
   await pingButton(page).click();
@@ -274,10 +309,127 @@ test("a slow download says so, and does not interrupt practice", async ({ page }
   await expect(page.getByText("No. 1")).toHaveCount(0);
 });
 
-test("a saved win that never happened is ignored", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("six-pings:game:2027-01-04", '{"used":[],"status":"won"}'));
+test("a ping lost on the way costs nothing and can be sent again", async ({ page }) => {
+  const { state } = await open(page);
+  state.offline = true;
+  await ping(page, "Fortaleza");
+  await expect(page.getByText(/The line dropped/)).toBeVisible();
+  await expect(rows(page)).toHaveCount(0);
+  await expect(pingButton(page)).toHaveAccessibleName("Ping from Fortaleza");
+  state.offline = false;
+  await pingButton(page).click();
+  await expect(rows(page)).toHaveCount(1);
+});
+
+test("the page never receives the answer before the end", async ({ page }) => {
+  const seen: string[] = [];
+  page.on("response", async (r) => { if (r.url().includes("/api/")) seen.push(await r.text().catch(() => "")); });
   await open(page);
-  await expect(picker(page)).toBeVisible();
+  for (const c of MISSES.slice(0, 5)) { await ping(page, c); await expect(rows(page).filter({ hasText: c })).toHaveCount(1); }
+  expect(seen.length).toBeGreaterThan(5);
+  expect(seen.join()).not.toContain("santiago");
+});
+
+const lever = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+const roster = (page: Page) => page.getByRole("dialog", { name: "Leaderboard" });
+const places = (page: Page) => roster(page).getByRole("listitem");
+
+test("unlimited puzzles follow one another and count wins in a row, away from the daily record", async ({ page }) => {
+  await open(page);
+  await lever(page, "Unlimited").click();
+  await expect(page.getByText("No. 1")).toHaveCount(0);
+  await ping(page, "Santiago");
+  await expect(page.getByRole("heading", { name: "Found it in 1" })).toBeVisible();
+  await expect(page.getByText("1 in a row")).toBeVisible();
+  await page.getByRole("button", { name: "Next puzzle" }).click();
+  await expect(rows(page)).toHaveCount(0);
+  await ping(page, "Lima");
+  await ping(page, "Santiago");
+  await expect(page.getByText("2 in a row")).toBeVisible();
+  await lever(page, "Today").click();
+  await expect(page.getByText("No. 1")).toBeVisible();
+  await expect(rows(page)).toHaveCount(0);
+  await ping(page, "Santiago");
+  await expect(page.getByText("1 played")).toBeVisible();
+});
+
+test("an unfinished unlimited puzzle is still there after looking at today's", async ({ page }) => {
+  await open(page);
+  await lever(page, "Unlimited").click();
+  await ping(page, "Lima");
+  await expect(rows(page)).toHaveCount(1);
+  await lever(page, "Today").click();
+  await expect(rows(page)).toHaveCount(0);
+  await lever(page, "Unlimited").click();
+  await expect(rows(page)).toHaveCount(1);
+});
+
+test("a winner without a name adds one on the ticket and joins the leaderboard", async ({ page }) => {
+  const { errors, rival } = await open(page);
+  await rival("Ada", 0);
+  await rival("Grace", 2);
+  await ping(page, "Lima");
+  await ping(page, "Santiago");
+  await page.getByLabel("Your name on the leaderboard").fill("ada");
+  await page.getByRole("button", { name: "Save name" }).click();
+  await expect(page.getByText(/already taken/)).toBeVisible();
+  await page.getByLabel("Your name on the leaderboard").fill("Zoë K");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("2nd today")).toBeVisible();
+  await page.locator(".ticket").getByRole("button", { name: "Leaderboard" }).click();
+  await expect(places(page)).toHaveCount(3);
+  await expect(places(page).nth(1)).toContainText("Zoë K");
+  await expect(places(page).nth(1)).toContainText("2 pings");
+  await expect(places(page).nth(1)).toHaveAttribute("aria-current", "true");
+  expect(errors).toEqual([]);
+});
+
+test("the leaderboard has today, this week and unlimited runs", async ({ page }) => {
+  const { rival } = await open(page);
+  await rival("Ada", 1);
+  await page.locator("header").getByRole("button", { name: "Leaderboard" }).click();
+  await expect(places(page)).toHaveText([/1.*Ada.*2 pings/]);
+  await roster(page).getByRole("button", { name: "This week" }).click();
+  await expect(places(page)).toHaveText([/1.*Ada.*5 points/]);
+  await roster(page).getByRole("button", { name: "Unlimited" }).click();
+  await expect(roster(page).getByText("No runs yet")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(roster(page)).toBeHidden();
+});
+
+test("a name can be changed, and an account deleted for good", async ({ page }) => {
+  await open(page);
+  await page.locator("header").getByRole("button", { name: "Leaderboard" }).click();
+  await roster(page).getByLabel("Your name on the leaderboard").fill("Zoë");
+  await roster(page).getByRole("button", { name: "Save name" }).click();
+  await expect(roster(page).getByText("Playing as Zoë")).toBeVisible();
+  await roster(page).getByRole("button", { name: "Change name" }).click();
+  await roster(page).getByLabel("Your name on the leaderboard").fill("Mo");
+  await roster(page).getByRole("button", { name: "Save name" }).click();
+  await expect(roster(page).getByText("Playing as Mo")).toBeVisible();
+  await roster(page).getByRole("button", { name: "Delete account" }).click();
+  await expect(roster(page).getByText(/name and all your scores/)).toBeVisible();
+  await roster(page).getByRole("button", { name: "Delete for good" }).click();
+  await expect(roster(page).getByLabel("Your name on the leaderboard")).toHaveValue("");
+});
+
+test("a leaderboard that cannot be reached says so and can be asked again", async ({ page }) => {
+  const { state, rival } = await open(page);
+  await rival("Ada", 0);
+  state.offline = true;
+  await page.locator("header").getByRole("button", { name: "Leaderboard" }).click();
+  await expect(roster(page).getByText(/did not answer/)).toBeVisible();
+  state.offline = false;
+  await roster(page).getByRole("button", { name: "Try again" }).click();
+  await expect(places(page)).toHaveCount(1);
+});
+
+test("names from other players are shown as text", async ({ page }) => {
+  await open(page);
+  await page.route("**/api/boards/**", (r) => r.fulfill({ json: { rows: [{ rank: 1, name: "<img src=x onerror=alert(1)>", score: 1, ms: 2, you: false }] } }));
+  await page.locator("header").getByRole("button", { name: "Leaderboard" }).click();
+  await expect(places(page)).toContainText("<img src=x");
+  await expect(roster(page).locator("img")).toHaveCount(0);
 });
 
 test("sound plays on a ping, and can be switched off for good", async ({ page }) => {
@@ -312,7 +464,7 @@ test.describe("with motion", () => {
   test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
   test("the time races up, then the ping lands", async ({ page }) => {
-    const errors = await open(page);
+    const { errors } = await open(page);
     await ping(page, "Fortaleza");
     await expect(page.getByRole("button", { name: "Pinging Fortaleza" })).toBeDisabled();
     await expect(rows(page)).toHaveCount(0);
@@ -324,7 +476,9 @@ test.describe("with motion", () => {
 
   test("a reload mid-flight does not give the ping back", async ({ page }) => {
     await open(page);
+    const sent = page.waitForResponse("**/pings");
     await ping(page, "Fortaleza");
+    await sent;
     await page.reload();
     await expect(rows(page)).toHaveCount(1);
   });
