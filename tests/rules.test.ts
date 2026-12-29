@@ -21,6 +21,8 @@ describe("distances", () => {
     expect(likelyKm(300) / 300).toBeLessThan(52);
     expect(likelyKm(12) / 12).toBeLessThan(52);
     expect(likelyKm(2)).toBe(300);
+    // Nowhere on Earth is further away than half its circumference.
+    expect(likelyKm(735)).toBeLessThanOrEqual(20_015);
   });
   test("shown limit rounds up so it is never understated", () => {
     expect([89.006, 48.764, 20.413, 20].map(shownLimitKm)).toEqual([9000, 4900, 2100, 2000]);

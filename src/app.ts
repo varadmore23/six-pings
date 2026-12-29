@@ -7,7 +7,7 @@ import { practiceCities, practiceDone, practicePuzzle, practiceSteps } from "./p
 import { createRoster } from "./roster.ts";
 import { dayKey } from "./rules/day.ts";
 import { MAX_PINGS, play } from "./rules/game.ts";
-import { distanceKm, hardKm, isRuledOut, likelyKm, shownLimitKm } from "./rules/geo.ts";
+import { EVERYWHERE_KM, distanceKm, hardKm, isRuledOut, likelyKm, shownLimitKm } from "./rules/geo.ts";
 import { shareText } from "./rules/share.ts";
 import type { City, Difficulty, Game, UsedPing } from "./rules/types.ts";
 import { rankFor, warmth } from "./rules/warmth.ts";
@@ -16,8 +16,6 @@ import { createStore } from "./store.ts";
 
 const countries = new Intl.DisplayNames(["en"], { type: "region" });
 const km = (n: number) => `${n.toLocaleString("en-US")} km`;
-/** Half the Earth's circumference: a limit beyond this rules nothing out. */
-const EVERYWHERE_KM = 20_015;
 const limitText = (ms: number) => (hardKm(ms) >= EVERYWHERE_KM ? "could be anywhere" : `within ${km(shownLimitKm(ms))}`);
 const likelyText = (ms: number) => `probably about ${km(Math.round(likelyKm(ms) / 100) * 100)}`;
 const weekday = (date: string) =>
