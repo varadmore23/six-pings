@@ -1,26 +1,25 @@
 // Measures new puzzles into pool/. Usage: npx tsx tools/bake.ts --count 20
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import cities from "../src/data/cities.json" with { type: "json" };
 import { dayKey, daysBetween } from "../src/rules/day.ts";
 import { anchorsFor, fetchAnchors } from "./anchors.ts";
 import { runBake } from "./baking.ts";
+import { POOL_DIR as pool, poolIds } from "./files.ts";
 import { createGlobalping } from "./globalping.ts";
 
 const RETRY_AFTER_DAYS = 30;
 const HEADER = "date,answer,anchor,outcome,reasons,success_rate\n";
 
 const { values } = parseArgs({ options: { count: { type: "string", default: "20" } } });
-const pool = fileURLToPath(new URL("../pool", import.meta.url));
 const reportFile = join(pool, "report.csv");
 const today = dayKey(new Date());
 
 mkdirSync(pool, { recursive: true });
 if (!existsSync(reportFile)) writeFileSync(reportFile, HEADER);
 
-const skip = new Set(readdirSync(pool).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5)));
+const skip = new Set(poolIds());
 for (const line of readFileSync(reportFile, "utf8").trim().split("\n").slice(1)) {
   const [date, answer, , outcome] = line.split(",");
   if (outcome !== "error" && daysBetween(date!, today) < RETRY_AFTER_DAYS) skip.add(answer!);

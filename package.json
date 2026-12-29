@@ -10,7 +10,10 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "bake": "tsx tools/bake.ts",
+    "publish-puzzles": "tsx tools/publish.ts",
+    "validate": "tsx tools/validate.ts"
   },
   "dependencies": {
     "d3-geo": "^3.1.2",
