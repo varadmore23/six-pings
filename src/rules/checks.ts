@@ -1,6 +1,6 @@
-import { distanceKm, hardKm } from "../src/rules/geo.ts";
-import { MIN_SUCCESS, successRate } from "../src/rules/solver.ts";
-import type { City, LatLon, Pings } from "../src/rules/types.ts";
+import { distanceKm, hardKm } from "./geo.ts";
+import { MIN_SUCCESS, successRate } from "./solver.ts";
+import type { City, LatLon, Pings } from "./types.ts";
 
 /** Slack for city-level locations when checking against the speed of light. */
 const SLACK_KM = 100;

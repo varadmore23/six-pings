@@ -161,4 +161,13 @@ These replace "no accounts" and "progress on this device" above.
 - **Daily.** A date can be opened while it is that date somewhere on Earth. A game begun in time can be finished later. Number 1 was Monday 28 December 2026.
 - **Players.** A random key on the device is the account. A name is optional, 2 to 16 characters, unique without regard to capitals, accents or spaces, and checked for slurs. A player can delete everything.
 - **Leaderboards.** Named players only. Today: fewest pings, then least total time. This week: 6 points for a win in one ping down to 1 for six, from Monday. Unlimited: longest run of wins. Everyone sees the top 50 and their own place.
-- **Unlimited.** Puzzles from the pool, none twice until all are played. An unfinished one has to be finished before the next, so a hard one cannot be skipped to save a run. It never touches the daily record, and leaves out the daily puzzles of the coming week once the pool is large enough.
+- **Unlimited.** Always invented, so it never runs out, and an answer stays away for 30 puzzles where possible. An unfinished one has to be finished before the next, so a hard one cannot be skipped to save a run. It never touches the daily record.
+
+## A puzzle generator (29 December 2026)
+
+Measuring makes a little over one puzzle an hour, so a generator now makes the rest.
+
+- It learns the detours between places from real measurements: 14 servers and 2,273 pings so far. New measurements improve it by themselves.
+- An invented puzzle has to pass the same fairness checks as a real one. In 600 of them the speeds matched the real ones closely, 131 cities were an answer, and every difficulty came up.
+- Daily puzzles use a measured one when there is one, and otherwise an invented one, made on the first visit and kept for everybody. Weeks run from easy to hard. No job has to run for the game to go on.
+- Invented puzzles are marked as simulated in the header and on the ticket. The game never calls them real.

@@ -41,6 +41,8 @@ interface Session {
   id: string;
   number: number | null;
   difficulty: Difficulty;
+  /** An invented server, with times modelled on real pings. */
+  simulated: boolean;
   cities: City[];
   /** Cities with no reply today. */
   silent: Set<string>;
@@ -65,12 +67,12 @@ function shotsOf(places: City[], used: Round["used"]): UsedPing[] {
 }
 
 const fromRound = (kind: Kind, r: Round): Session => ({
-  kind, id: r.id, number: r.number, difficulty: r.difficulty, cities, silent: new Set(r.silent),
+  kind, id: r.id, number: r.number, difficulty: r.difficulty, simulated: r.simulated, cities, silent: new Set(r.silent),
   used: shotsOf(cities, r.used), status: r.status, end: r.end, selected: null, flying: null, dropped: false,
 });
 
 const newPractice = (): Session => ({
-  kind: "practice", id: "practice", number: null, difficulty: 1, cities: practiceCities,
+  kind: "practice", id: "practice", number: null, difficulty: 1, simulated: false, cities: practiceCities,
   silent: new Set(practiceCities.filter((c) => practicePuzzle.pings[c.id] == null).map((c) => c.id)),
   used: [], status: "playing", end: null, selected: null, flying: null, dropped: false,
 });
@@ -133,8 +135,8 @@ export async function startApp(root: HTMLElement, storage: Storage | null, doFet
     spoken,
     roster.el,
     h("footer", {},
-      "Real ping times, measured with ", h("a", { href: "https://globalping.io" }, "Globalping"),
-      " against ", h("a", { href: "https://atlas.ripe.net" }, "RIPE Atlas"), " anchors. Map from ",
+      "Ping times measured with ", h("a", { href: "https://globalping.io" }, "Globalping"),
+      " against ", h("a", { href: "https://atlas.ripe.net" }, "RIPE Atlas"), " anchors, or modelled on those where a puzzle says simulated. Map from ",
       h("a", { href: "https://www.naturalearthdata.com" }, "Natural Earth"), ".",
     ),
   );
@@ -317,8 +319,8 @@ export async function startApp(root: HTMLElement, storage: Storage | null, doFet
     const run = me?.run ?? 0;
     about.replaceChildren(
       ...(s.kind === "practice" ? [h("strong", {}, "Practice")]
-        : s.kind === "daily" ? [h("strong", {}, `No. ${s.number}`), h("span", {}, weekday(s.id)), level(s.difficulty)]
-        : [run > 0 && !over ? h("span", {}, `${run} won in a row`) : "", level(s.difficulty)]),
+        : s.kind === "daily" ? [h("strong", {}, `No. ${s.number}`), h("span", {}, weekday(s.id)), level(s.difficulty), mark(s)]
+        : [run > 0 && !over ? h("span", {}, `${run} won in a row`) : "", level(s.difficulty), mark(s)]),
     );
     const board = showOnBoard(s);
     stage.classList.toggle("over", over && s.kind !== "practice");
@@ -342,6 +344,7 @@ export async function startApp(root: HTMLElement, storage: Storage | null, doFet
     return update;
   }
 
+  const mark = (s: Session): HTMLElement | string => (s.simulated ? h("span", {}, "Simulated") : "");
   const level = (n: number): HTMLElement =>
     h("span", { class: "level", role: "img", "aria-label": `Difficulty ${n} of 5` },
       "Difficulty", ...Array.from({ length: 5 }, (_, i) => h("i", { class: i < n ? "on" : false })));
@@ -440,8 +443,8 @@ export async function startApp(root: HTMLElement, storage: Storage | null, doFet
       h("div", { class: "verdict" },
         h("h2", { tabindex: "-1" }, won ? `Found it in ${used.length}` : `It was ${home?.name ?? server.city}`),
         h("p", { class: "stamp" }, won ? rankFor(used.length) : "Line busy"),
-        h("p", {}, `The server is in ${server.city}, run by ${server.company}.`),
-        slowest ? h("p", {}, `Your slowest ping, from ${slowest.city.name}, may have travelled up to ${detour!.toFixed(1)} times the straight-line distance.`) : null),
+        h("p", {}, s.simulated ? `This server is invented. It would stand near ${server.city}, and its times follow the pattern of real pings.` : `The server is in ${server.city}, run by ${server.company}.`),
+        slowest && !s.simulated ? h("p", {}, `Your slowest ping, from ${slowest.city.name}, may have travelled up to ${detour!.toFixed(1)} times the straight-line distance.`) : null),
       h("ol", { class: "calls", "aria-label": "Your pings" }, ...used.map((u) => row(s, u, false))),
       record(s));
   }

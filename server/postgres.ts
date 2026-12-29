@@ -1,3 +1,4 @@
+import type { DailyPuzzle } from "../src/rules/types.ts";
 import { POINTS_FROM, totalMs, type Ask, type Row, type Store, type StoredRound } from "./store.ts";
 
 export type Query = (text: string, params: unknown[]) => Promise<Record<string, unknown>[]>;
@@ -50,6 +51,11 @@ export function postgresStore(query: Query): Store {
       (await query("select day, status, pings from rounds where player = $1 and day is not null", [player])) as Awaited<ReturnType<Store["days"]>>,
     runs: async (player) =>
       (await query("select answer, run from rounds where player = $1 and day is null and status <> 'playing' order by since", [player])) as Awaited<ReturnType<Store["runs"]>>,
+    day: async (date) => ((await query("select puzzle from days where day = $1", [date]))[0]?.puzzle as DailyPuzzle) ?? null,
+    async keepDay(puzzle) {
+      await query("insert into days (day, answer, puzzle) values ($1, $2, $3::jsonb) on conflict do nothing", [puzzle.date, puzzle.answer, JSON.stringify(puzzle)]);
+    },
+    dayAnswers: async (from, to) => (await query("select answer from days where day between $1 and $2", [from, to])).map((r) => r.answer as string),
     async board(ask, limit, player) {
       const range = ask.board === "day" ? [ask.day] : ask.board === "week" ? [ask.from, ask.to] : [];
       const rows = await query(

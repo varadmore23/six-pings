@@ -23,3 +23,10 @@ create table if not exists rounds (
 create index if not exists rounds_by_day on rounds (day) where status = 'won';
 create index if not exists rounds_by_run on rounds (run desc) where day is null;
 create unique index if not exists one_open_round on rounds (player) where day is null and status = 'playing';
+
+-- Invented daily puzzles, kept from the first visit on so that nobody gets a different one.
+create table if not exists days (
+  day text primary key,
+  answer text not null,
+  puzzle jsonb not null
+);

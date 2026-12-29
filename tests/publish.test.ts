@@ -90,16 +90,11 @@ describe("planning ahead", () => {
 
 describe("validating what is published", () => {
   const good = () => [MONDAY, "2026-12-29"].map((date, i) => ({ ...made(["santiago-cl", "buenos-aires-ar"][i]!), number: i + 1, date }));
-  const only = (list: DailyPuzzle[], rejects: string[] = []) => problems(list, santiago.cities, 60, MONDAY, () => rejects);
+  const only = (list: DailyPuzzle[], rejects: string[] = []) => problems(list, santiago.cities, 60, () => rejects);
   test("nothing wrong", () => expect(only(good())).toEqual([]));
-  test("a missing day", () => {
+  test("a day left open is fine, because the server invents a puzzle for it", () => {
     const [a, b] = good();
-    expect(only([a!, { ...b!, date: "2026-12-30", number: 3 }]).join()).toMatch(/2026-12-29.*missing/);
-  });
-  test("days lost in the past are not held against today's files", () => {
-    const [a, b] = good();
-    const list = [a!, { ...b!, date: "2026-12-30", number: 3 }];
-    expect(problems(list, santiago.cities, 60, "2026-12-30", () => [])).toEqual([]);
+    expect(only([a!, { ...b!, date: "2026-12-30", number: 3 }])).toEqual([]);
   });
   test("an answer repeated too soon", () => {
     const [a, b] = good();

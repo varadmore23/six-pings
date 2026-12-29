@@ -2,7 +2,7 @@ import type { City, Pings, Puzzle } from "../src/rules/types.ts";
 import { distanceKm, hardKm } from "../src/rules/geo.ts";
 import { difficultyOf, successRate } from "../src/rules/solver.ts";
 import type { Anchor } from "./anchors.ts";
-import { ANSWER_MAX_MS, rejectReasons } from "./checks.ts";
+import { ANSWER_MAX_MS, rejectReasons } from "../src/rules/checks.ts";
 
 export interface BakeDeps {
   measure(target: string, cities: City[]): Promise<Pings>;

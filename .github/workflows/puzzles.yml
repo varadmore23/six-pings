@@ -1,4 +1,5 @@
-# Keeps 30 days of puzzles ready. A failed run makes GitHub email the owner, with weeks to spare.
+# Measures real puzzles for the coming weeks, which also teaches the generator more.
+# The game does not depend on it: the server invents a puzzle for every day without a measured one.
 name: Make puzzles
 on:
   schedule:

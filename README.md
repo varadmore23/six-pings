@@ -33,10 +33,26 @@ person can start again as somebody new. Someone set on cheating can use that to 
 | `npm run build:vercel` | Builds the page and its one function for Vercel |
 
 To host it on Vercel: connect the repository, add a Neon Postgres database, which sets `DATABASE_URL`, and run
-`npm run database` once. The puzzles are built into the function, so every new week of puzzles needs a new deployment.
-Check that the weekly job's push starts one. Keep the repository private, because `puzzles/` and `pool/` hold the answers.
+`npm run database` once. The puzzles are built into the function, so newly measured ones need a new
+deployment. Check that the weekly job's push starts one. Keep the repository private, because `puzzles/` and `pool/` hold the answers.
 
-## Make puzzles
+## Where puzzles come from
+
+There is always a next puzzle. `server/generate.ts` learns from every full measurement in `raw/` how much slower or faster
+each pair of places is than their distance suggests. It then places an invented server near a random city, predicts its
+ping times, adds the quirks of one random real server, and keeps the puzzle only if it passes the same checks as a real
+one. On hidden real servers its typical error was about 10%, against 20% for distance alone.
+
+- **Unlimited** puzzles are always invented. The same round id gives the same puzzle.
+- **Daily** puzzles use a measured one where `puzzles/` has it. Otherwise the server invents one on the first visit of the
+  day, easier on Monday and harder towards Sunday, with no answer from the 60 days around it. It is kept in the database,
+  so everybody gets the same one.
+
+The game marks every invented puzzle as simulated.
+
+## Measure real puzzles
+
+Optional. The game runs without this, but each measurement gives a real daily puzzle and improves the invented ones.
 
 Each puzzle is a real measurement: one RIPE Atlas anchor pinged from 167 cities through Globalping.
 
@@ -45,7 +61,7 @@ Each puzzle is a real measurement: one RIPE Atlas anchor pinged from 167 cities 
 | `npm run bake -- --count 20` | Measures 20 more cities into `pool/`, dropping unfair puzzles |
 | `npm run bake -- --ready` | Measures until the next 30 days can be filled |
 | `npm run judge` | Makes the pool again from everything measured, after a rule changes |
-| `npm run publish-puzzles` | Turns pool puzzles into dated files until 30 days are ready |
+| `npm run publish-puzzles` | Turns pool puzzles into dated files for the next 30 days, as far as they go |
 | `npm run validate` | Checks every published puzzle against every rule |
 
 Measuring is limited to 250 tests an hour, a little over one puzzle. With a free Globalping token in `GLOBALPING_TOKEN` it

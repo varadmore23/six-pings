@@ -1,6 +1,6 @@
 import { FIRST_DAY, addDays, daysBetween, puzzleNumber } from "../src/rules/day.ts";
 import type { City, DailyPuzzle, Puzzle } from "../src/rules/types.ts";
-import { rejectReasons } from "./checks.ts";
+import { rejectReasons } from "../src/rules/checks.ts";
 
 /** An answer may not come back within this many days. */
 export const REPEAT_DAYS = 60;
@@ -65,17 +65,14 @@ export function planAhead(pool: Puzzle[], published: Used[], today: string, repe
   return { days, short: null };
 }
 
-/** Everything wrong with the published files. An empty list means they are safe to release. Days missed before today are past mending. */
-export function problems(list: DailyPuzzle[], cities: City[], repeatDays: number, today: string, unfair = rejectReasons): string[] {
+/** Everything wrong with the published files. An empty list means they are safe to release. Open days are fine: the server invents puzzles for them. */
+export function problems(list: DailyPuzzle[], cities: City[], repeatDays: number, unfair = rejectReasons): string[] {
   const found: string[] = [];
   const known = new Set(cities.map((c) => c.id));
   const days = [...list].sort((a, b) => a.date.localeCompare(b.date));
   days.forEach((p, i) => {
     const before = days[i - 1];
-    if (before) {
-      for (let d = addDays(before.date, 1); d < p.date; d = addDays(d, 1)) if (d >= today) found.push(`${d}: missing`);
-      if (before.date === p.date) found.push(`${p.date}: published twice`);
-    }
+    if (before?.date === p.date) found.push(`${p.date}: published twice`);
     if (p.number !== puzzleNumber(p.date)) found.push(`${p.date}: number is ${p.number}, should be ${puzzleNumber(p.date)}`);
     const last = lastUse(p.answer, days.slice(0, i));
     if (last && daysBetween(last, p.date) < repeatDays) found.push(`${p.date}: repeats ${p.answer} from ${last}`);

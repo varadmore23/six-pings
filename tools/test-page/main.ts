@@ -4,15 +4,14 @@ import "@fontsource-variable/national-park/wght.css";
 import "../../src/style.css";
 import { createApi } from "../../server/api.ts";
 import { memoryStore, type Saved } from "../../server/memory.ts";
-import { shelf } from "../../server/puzzles.ts";
+import { source, type Raw } from "../../server/puzzles.ts";
 import { startApp } from "../../src/app.ts";
 import cities from "../../src/data/cities.json";
 import { decode } from "../../src/rules/codec.ts";
 import { dayKey } from "../../src/rules/day.ts";
-import type { Puzzle } from "../../src/rules/types.ts";
 
 const published = import.meta.glob<string>("../../puzzles/*.json", { eager: true, query: "?raw", import: "default" });
-const pool = import.meta.glob<Puzzle>("../../pool/*.json", { eager: true, import: "default" });
+const raw = import.meta.glob<Raw>("../../raw/*.json", { eager: true, import: "default" });
 const KEY = "six-pings-test:server";
 
 let storage: Storage | null = null;
@@ -24,23 +23,21 @@ try {
   // Blocked: scores last until the page closes.
 }
 const now = () => new Date();
-const puzzles = shelf(Object.values(published).map(decode), Object.values(pool), now);
-const api = createApi({
-  store: memoryStore(saved, (s) => {
-    try {
-      storage?.setItem(KEY, JSON.stringify(s));
-    } catch {
-      // As above.
-    }
-  }),
-  ...puzzles, cities: cities.map((c) => c.id), now,
+const store = memoryStore(saved, (s) => {
+  try {
+    storage?.setItem(KEY, JSON.stringify(s));
+  } catch {
+    // As above.
+  }
 });
+const puzzles = source(store, Object.values(published).map(decode), cities, Object.values(raw));
+const api = createApi({ ...puzzles, now });
 
 const doFetch = (async (path: string, init?: RequestInit) => api(new Request(`https://test.invalid/${path}`, init))) as typeof fetch;
 
 async function samplePlayers(): Promise<void> {
   const today = dayKey(now());
-  const puzzle = puzzles.daily(today);
+  const puzzle = await puzzles.daily(today);
   if (!puzzle) return;
   const heard = Object.keys(puzzle.pings).filter((id) => puzzle.pings[id] != null && id !== puzzle.answer);
   for (const [i, misses] of [2, 3, 5].entries()) {

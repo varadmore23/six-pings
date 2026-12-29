@@ -16,7 +16,7 @@ async function serve(page: Page, o: { missing?: boolean; time?: string } = {}) {
   const api = createApi({
     store: memoryStore(),
     daily: (date) => (o.missing ? null : { ...santiago, date, number: date === "2027-01-04" ? 1 : 2 }),
-    free: () => [santiago],
+    make: () => ({ ...santiago, simulated: true }),
     cities: cities.map((c) => c.id),
     now: () => clock.now,
   });
@@ -341,6 +341,8 @@ test("unlimited puzzles follow one another and count wins in a row, away from th
   await ping(page, "Santiago");
   await expect(page.getByRole("heading", { name: "Found it in 1" })).toBeVisible();
   await expect(page.getByText("1 in a row")).toBeVisible();
+  await expect(page.locator(".about")).toContainText("Simulated");
+  await expect(page.getByText(/This server is invented/)).toBeVisible();
   await page.getByRole("button", { name: "Next puzzle" }).click();
   await expect(rows(page)).toHaveCount(0);
   await ping(page, "Lima");

@@ -26,6 +26,8 @@ export interface Puzzle {
   successRate: number;
   difficulty: Difficulty;
   measuredAt: string;
+  /** True for an invented server, with times modelled on real pings. */
+  simulated?: boolean;
 }
 
 export interface DailyPuzzle extends Puzzle {

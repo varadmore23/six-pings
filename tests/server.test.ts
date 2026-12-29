@@ -1,37 +1,21 @@
-import { PGlite } from "@electric-sql/pglite";
-import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { createApi, type Board, type Me, type Round } from "../server/api.ts";
-import { memoryStore } from "../server/memory.ts";
-import { postgresStore } from "../server/postgres.ts";
-import type { Store } from "../server/store.ts";
 import { fixture, puzzleFrom } from "./helpers.ts";
+import { stores } from "./stores.ts";
 
 const f = fixture("santiago");
 const puzzle = puzzleFrom(f, { difficulty: 2 });
 const daily = (date: string) => (date >= "2027-01-04" ? { ...puzzle, date, number: Number(date.slice(8)) - 3 } : null);
-const others = ["buenos-aires-ar", "sao-paulo-br", "santiago-cl"].map((answer) => puzzleFrom(f, { answer }));
+const others = ["buenos-aires-ar", "sao-paulo-br", "santiago-cl"].map((answer) => puzzleFrom(f, { answer, simulated: true }));
+/** Makes a puzzle from its id alone, as the real generator does. */
+const make = (id: string) => others[[...id].reduce((n, c) => n + c.charCodeAt(0), 0) % 3]!;
 const MISSES = Object.keys(f.pings).filter((id) => id !== f.answer && f.pings[id] !== null);
-const schema = readFileSync(new URL("../server/schema.sql", import.meta.url), "utf8");
-
-let shared: Promise<PGlite> | undefined;
-
-const stores: [string, () => Promise<Store>][] = [
-  ["memory", async () => memoryStore()],
-  ["postgres", async () => {
-    // Starting Postgres is slow, so the tests share one and each begins with empty tables.
-    const db = await (shared ??= PGlite.create().then(async (d) => (await d.exec(schema), d)));
-    await db.exec("truncate players, rounds");
-    return postgresStore(async (text, params) => (await db.query(text, params)).rows as Record<string, unknown>[]);
-  }],
-];
-
 const key = (n: number) => String(n).padStart(20, "a");
 
 describe.each(stores)("the exchange, kept in %s", (_, makeStore) => {
-  async function start(now = "2027-01-04T12:00:00Z") {
+  async function start(now = "2027-01-04T12:00:00Z", o: { make?: typeof make } = {}) {
     const clock = { now: new Date(now) };
-    const api = createApi({ store: await makeStore(), daily, free: () => others, cities: Object.keys(f.pings).concat("new-town-xx"), now: () => clock.now });
+    const api = createApi({ store: await makeStore(), daily, make: o.make ?? make, cities: Object.keys(f.pings).concat("new-town-xx"), now: () => clock.now });
     const send = async <T>(method: string, path: string, o: { as?: number; body?: unknown } = {}) => {
       const headers: Record<string, string> = o.as === undefined ? {} : { authorization: `Bearer ${key(o.as)}` };
       const res = await api(new Request(`https://x.test/api/${path}`, { method, headers, body: o.body === undefined ? undefined : JSON.stringify(o.body) }));
@@ -53,7 +37,7 @@ describe.each(stores)("the exchange, kept in %s", (_, makeStore) => {
     const { send } = await start();
     const { status, body } = await send<Round>("GET", "rounds/2027-01-04", { as: 1 });
     expect(status).toBe(200);
-    expect(body).toEqual({ id: "2027-01-04", number: 1, difficulty: 2, silent: [...Object.keys(f.pings).filter((id) => f.pings[id] === null), "new-town-xx"], used: [], status: "playing", end: null });
+    expect(body).toEqual({ id: "2027-01-04", number: 1, difficulty: 2, silent: [...Object.keys(f.pings).filter((id) => f.pings[id] === null), "new-town-xx"], simulated: false, used: [], status: "playing", end: null });
     expect(JSON.stringify(body)).not.toContain(f.answer);
   });
 
@@ -180,12 +164,12 @@ describe.each(stores)("the exchange, kept in %s", (_, makeStore) => {
   });
 
   describe("unlimited", () => {
-    test("gives a new puzzle each time, and none twice until all are played", async () => {
+    test("makes a new puzzle each time, and does not return to a recent answer", async () => {
       const { send, ping } = await start();
       const seen: string[] = [];
       for (let i = 0; i < 3; i++) {
         const { body } = await send<Round>("POST", "rounds", { as: 1 });
-        expect(body.number).toBeNull();
+        expect(body).toMatchObject({ number: null, simulated: true });
         let at = body;
         for (const c of MISSES.filter((m) => !others.some((o) => o.answer === m)).slice(0, 6)) at = (await ping(1, c, body.id)).body;
         expect(at.status).toBe("lost");
@@ -202,6 +186,19 @@ describe.each(stores)("the exchange, kept in %s", (_, makeStore) => {
       const again = (await send<Round>("POST", "rounds", { as: 1 })).body;
       expect(again.id).toBe(body.id);
       expect(again.used).toHaveLength(1);
+    });
+    test("when the generator has changed under an open puzzle, the run goes on with a new one", async () => {
+      let answer = others[0]!;
+      const { send, ping } = await start(undefined, { make: () => answer });
+      const first = (await send<Round>("POST", "rounds", { as: 1 })).body;
+      await ping(1, answer.answer, first.id);
+      const open = (await send<Round>("POST", "rounds", { as: 1 })).body;
+      answer = others[1]!;
+      expect((await ping(1, MISSES[0]!, open.id)).status).toBe(404);
+      const next = (await send<Round>("POST", "rounds", { as: 1 })).body;
+      expect(next.id).not.toBe(open.id);
+      await ping(1, answer.answer, next.id);
+      expect((await send<Me>("GET", "me", { as: 1 })).body.run).toBe(2);
     });
     test("the board ranks the longest run of wins in a row", async () => {
       const { send, ping, name } = await start();

@@ -1,4 +1,4 @@
-import type { Game } from "../src/rules/types.ts";
+import type { DailyPuzzle, Game } from "../src/rules/types.ts";
 
 export interface Shot {
   city: string;
@@ -48,6 +48,12 @@ export interface Store {
   days(player: string): Promise<{ day: string; status: Game["status"]; pings: number }[]>;
   /** Finished unlimited rounds, oldest first. */
   runs(player: string): Promise<{ answer: string; run: number }[]>;
+  /** The invented puzzle kept for a day. */
+  day(date: string): Promise<DailyPuzzle | null>;
+  /** Keeps it, unless that day has one already. */
+  keepDay(puzzle: DailyPuzzle): Promise<void>;
+  /** Answers of the kept days between two dates, both included. */
+  dayAnswers(from: string, to: string): Promise<string[]>;
   /** Named players only: the best `limit` rows, and the asking player's own row. */
   board(ask: Ask, limit: number, player: string | null): Promise<Row[]>;
 }

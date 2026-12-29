@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { MIN_SUCCESS, difficultyOf, successRate } from "../src/rules/solver.ts";
 import { distanceKm } from "../src/rules/geo.ts";
-import { rejectReasons } from "../tools/checks.ts";
+import { rejectReasons } from "../src/rules/checks.ts";
 import { fixture, type Fixture } from "./helpers.ts";
 
 const santiago = fixture("santiago");

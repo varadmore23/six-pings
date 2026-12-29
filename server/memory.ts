@@ -1,17 +1,20 @@
+import type { DailyPuzzle } from "../src/rules/types.ts";
 import { POINTS_FROM, totalMs, type Row, type Store, type StoredRound } from "./store.ts";
 
 export interface Saved {
   names: [string, { name: string; folded: string }][];
   rounds: [string, StoredRound[]][];
+  days?: [string, DailyPuzzle][];
 }
 
 /** Keeps everything in memory, for tests and local play. `onChange` may save a copy. */
 export function memoryStore(saved?: Saved, onChange: (s: Saved) => void = () => {}): Store {
   const names = new Map(saved?.names);
   const rounds = new Map(saved?.rounds);
+  const days = new Map(saved?.days);
   const mine = (player: string) => rounds.get(player) ?? [];
   const copy = <T>(x: T): T => structuredClone(x);
-  const changed = () => onChange({ names: [...names], rounds: [...rounds] });
+  const changed = () => onChange({ names: [...names], rounds: [...rounds], days: [...days] });
   const put = (player: string, list: StoredRound[]) => {
     rounds.set(player, list);
     changed();
@@ -45,6 +48,13 @@ export function memoryStore(saved?: Saved, onChange: (s: Saved) => void = () => 
     drop: async (player, id) => put(player, mine(player).filter((r) => r.id !== id)),
     days: async (player) => mine(player).flatMap((r) => (r.day ? [{ day: r.day, status: r.status, pings: r.used.length }] : [])),
     runs: async (player) => mine(player).filter((r) => r.day === null && r.status !== "playing").map(({ answer, run }) => ({ answer, run })),
+    day: async (date) => copy(days.get(date) ?? null),
+    async keepDay(puzzle) {
+      if (days.has(puzzle.date)) return;
+      days.set(puzzle.date, copy(puzzle));
+      changed();
+    },
+    dayAnswers: async (from, to) => [...days].filter(([d]) => d >= from && d <= to).map(([, p]) => p.answer),
     async board(ask, limit, player) {
       const rows: Row[] = [];
       for (const [p, { name }] of names) {

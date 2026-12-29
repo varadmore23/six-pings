@@ -10,6 +10,8 @@ export interface Round {
   /** Null for an unlimited puzzle. */
   number: number | null;
   difficulty: Difficulty;
+  /** An invented server, with times modelled on real pings. */
+  simulated: boolean;
   /** Cities that never replied, and cannot be pinged. */
   silent: string[];
   used: Shot[];
@@ -33,9 +35,9 @@ export interface Board {
 
 export interface Deps {
   store: Store;
-  daily(date: string): DailyPuzzle | null;
-  /** Puzzles for unlimited play. */
-  free(): Puzzle[];
+  daily(date: string): DailyPuzzle | null | Promise<DailyPuzzle | null>;
+  /** Makes a puzzle for unlimited play. The same id must always give the same puzzle. */
+  make(id: string): Puzzle;
   /** Every city on the map. One that a puzzle did not measure counts as silent. */
   cities: string[];
   now(): Date;
@@ -43,6 +45,9 @@ export interface Deps {
 
 const ROWS = 50;
 const MAX_BODY = 1000;
+/** An answer stays away for this many unlimited puzzles, where that is possible. */
+const RECENT = 30;
+const INVENT_TRIES = 12;
 const HOUR_MS = 3_600_000;
 const KEY = /^Bearer ([A-Za-z0-9_-]{20,64})$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -85,7 +90,7 @@ function streakOn(day: string, wonDays: Set<string>, lost: Set<string>): number 
   return n;
 }
 
-export function createApi({ store, daily, free, cities, now }: Deps): (req: Request) => Promise<Response> {
+export function createApi({ store, daily, make, cities, now }: Deps): (req: Request) => Promise<Response> {
   const dayAt = (hours: number) => new Date(now().getTime() + hours * HOUR_MS).toISOString().slice(0, 10);
   /** A date is open while it is that date somewhere on Earth. */
   const isOpen = (day: string) => day >= dayAt(-12) && day <= dayAt(14);
@@ -96,6 +101,7 @@ export function createApi({ store, daily, free, cities, now }: Deps): (req: Requ
       id: round.id,
       number: round.day === null ? null : (puzzle as DailyPuzzle).number,
       difficulty: puzzle.difficulty,
+      simulated: puzzle.simulated === true,
       silent: cities.filter((id) => puzzle.pings[id] == null),
       used: round.used,
       status: round.status,
@@ -103,20 +109,24 @@ export function createApi({ store, daily, free, cities, now }: Deps): (req: Requ
     };
   }
 
-  const puzzleOf = (round: StoredRound): Puzzle | null =>
-    round.day === null ? (free().find((p) => p.answer === round.answer) ?? null) : daily(round.day);
+  /** Null when the generator has learned something new and would no longer make the puzzle this round began with. */
+  async function puzzleOf(round: StoredRound): Promise<Puzzle | null> {
+    if (round.day !== null) return daily(round.day);
+    const puzzle = make(round.id);
+    return puzzle.answer === round.answer ? puzzle : null;
+  }
 
   /** The stored round, or a daily one that is about to begin. */
   async function find(player: string, id: string): Promise<{ puzzle: Puzzle; round: StoredRound; stored: boolean }> {
     const saved = await store.round(player, id);
     if (saved) {
-      const puzzle = puzzleOf(saved);
+      const puzzle = await puzzleOf(saved);
       if (!puzzle) throw new Refusal(404, "no-puzzle");
       return { puzzle, round: saved, stored: true };
     }
     if (!isDay(id)) throw new Refusal(404, "no-puzzle");
     if (!isOpen(id)) throw new Refusal(403, "not-open");
-    const puzzle = daily(id);
+    const puzzle = await daily(id);
     if (!puzzle) throw new Refusal(404, "no-puzzle");
     return { puzzle, round: { id, day: id, answer: puzzle.answer, used: [], status: "playing", run: 0 }, stored: false };
   }
@@ -141,25 +151,31 @@ export function createApi({ store, daily, free, cities, now }: Deps): (req: Requ
     throw new Refusal(503, "busy");
   }
 
+  /** A new puzzle whose answer the player has not had lately. After a few tries, the one they had longest ago. */
+  function invent(past: string[]): { id: string; puzzle: Puzzle } {
+    let best: { id: string; puzzle: Puzzle; last: number } | null = null;
+    for (let i = 0; i < INVENT_TRIES; i++) {
+      const id = crypto.randomUUID();
+      const puzzle = make(id);
+      const last = past.lastIndexOf(puzzle.answer);
+      if (last < past.length - RECENT) return { id, puzzle };
+      if (!best || last < best.last) best = { id, puzzle, last };
+    }
+    return best!;
+  }
+
   async function nextRound(player: string): Promise<Round> {
     const open = await store.openRound(player);
-    const current = open && puzzleOf(open);
+    const current = open && (await puzzleOf(open));
     if (open && current) return show(current, open);
-    // Its puzzle was withdrawn. The run goes on with another one.
+    // Its puzzle is gone. The run goes on with another one.
     if (open) await store.drop(player, open.id);
-    const pool = free();
-    if (pool.length === 0) throw new Refusal(404, "no-puzzle");
     const past = await store.runs(player);
-    const times = (p: Puzzle) => past.filter((r) => r.answer === p.answer).length;
-    const least = Math.min(...pool.map(times));
-    const last = past.at(-1)?.answer;
-    const fresh = pool.filter((p) => times(p) === least && (p.answer !== last || pool.length === 1));
-    const choices = fresh.length ? fresh : pool.filter((p) => p.answer !== last);
-    const puzzle = choices[Math.floor(Math.random() * choices.length)]!;
-    const round: StoredRound = { id: crypto.randomUUID(), day: null, answer: puzzle.answer, used: [], status: "playing", run: open?.run ?? past.at(-1)?.run ?? 0 };
+    const { id, puzzle } = invent(past.map((r) => r.answer));
+    const round: StoredRound = { id, day: null, answer: puzzle.answer, used: [], status: "playing", run: open?.run ?? past.at(-1)?.run ?? 0 };
     if (await store.create(player, round)) return show(puzzle, round);
     const other = await store.openRound(player); // opened in another tab just now
-    const theirs = other && puzzleOf(other);
+    const theirs = other && (await puzzleOf(other));
     if (!other || !theirs) throw new Refusal(503, "busy");
     return show(theirs, other);
   }
