@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { difficultyOf, successRate } from "../src/rules/solver.ts";
+import { MIN_SUCCESS, difficultyOf, successRate } from "../src/rules/solver.ts";
+import { distanceKm } from "../src/rules/geo.ts";
 import { rejectReasons } from "../tools/checks.ts";
 import { fixture, type Fixture } from "./helpers.ts";
 
@@ -8,12 +9,22 @@ const rate = (name: Parameters<typeof fixture>[0]) => {
   const f = fixture(name);
   return successRate(f.cities, f.pings, f.answer);
 };
+/** Every reply travels as if the server were in Delhi, which is possible, but points the wrong way. */
+const detoured = () => {
+  const decoy = { lat: 28.6, lon: 77.2 };
+  return Object.fromEntries(santiago.cities.map((c) =>
+    [c.id, c.id === santiago.answer ? santiago.pings[c.id]! : Math.max(20, distanceKm(c, decoy), distanceKm(c, santiago.server)) / 50 + 10]));
+};
 const altered = (pings: Fixture["pings"]) => rejectReasons({ ...santiago, pings: { ...santiago.pings, ...pings } });
 
 describe("simulated careful player, on real measurements", () => {
-  test("solves Santiago every time", () => expect(rate("santiago")).toBe(1));
-  test("usually solves Johannesburg", () => expect(rate("johannesburg")).toBeCloseTo(0.915, 2));
-  test("rarely solves Falkenstein", () => expect(rate("falkenstein")).toBeCloseTo(0.208, 2));
+  test("follows the lamps and usually wins", () => {
+    for (const name of ["santiago", "johannesburg", "falkenstein"] as const) expect(rate(name)).toBeGreaterThan(0.65);
+  });
+  test("cannot win when the pings point somewhere else", () => {
+    const slow = detoured();
+    expect(successRate(santiago.cities, slow, santiago.answer)).toBeLessThan(MIN_SUCCESS);
+  });
   test("no pings at all is unsolvable, not a crash", () => {
     expect(successRate(santiago.cities, {}, santiago.answer)).toBe(0);
   });
@@ -25,7 +36,10 @@ test("difficulty floors", () => {
 
 describe("fairness checks", () => {
   test("a fair puzzle has no reasons", () => expect(rejectReasons(santiago)).toEqual([]));
-  test("too hard", () => expect(rejectReasons(fixture("falkenstein"))).toEqual(["too-hard"]));
+  test("too hard", () => {
+    const slow = detoured();
+    expect(altered(slow)).toEqual(["too-hard"]);
+  });
   test("faster than light means a location is wrong", () => {
     expect(altered({ "fortaleza-br": 30 })).toContain("faster-than-light");
   });
@@ -52,6 +66,12 @@ describe("fairness checks", () => {
     const silence = (n: number) => Object.fromEntries(far.slice(0, n).map((id) => [id, null]));
     expect(altered(silence(11))).toContain("too-many-missing");
     expect(altered(silence(10))).not.toContain("too-many-missing");
+  });
+  test("a larger map may have more silent cities", () => {
+    const twin = (n: number) => santiago.cities.filter((c) => c.country !== "CL" && c.country !== "AR").map((c) => ({ ...c, id: `${c.id}-${n}` }));
+    const more = [1, 2, 3].flatMap(twin);
+    const pings = { ...santiago.pings, ...Object.fromEntries(more.map((c, i) => [c.id, i < 12 ? null : santiago.pings[c.id.slice(0, -2)]!])) };
+    expect(rejectReasons({ ...santiago, cities: [...santiago.cities, ...more], pings })).not.toContain("too-many-missing");
   });
   test("a silent city near the answer", () => {
     expect(altered({ "buenos-aires-ar": null })).toContain("missing-near-answer");

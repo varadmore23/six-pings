@@ -3,10 +3,10 @@ import { feature } from "topojson-client";
 import type { GeometryCollection, Topology } from "topojson-specification";
 import land110 from "world-atlas/land-110m.json";
 import { distanceKm, hardKm, isRuledOut } from "../rules/geo.ts";
+import { glow } from "../rules/glow.ts";
 import type { City, LatLon, UsedPing } from "../rules/types.ts";
 import { warmth, type Heat } from "../rules/warmth.ts";
 import type { Player } from "../sound.ts";
-import { glow } from "./glow.ts";
 import { flightMs, nearestCity, placeLabels, type LabelBox } from "./pick.ts";
 import { HEIGHT, WIDTH, clampView, place, projection, unplace, viewOf, widest, type View } from "./plane.ts";
 

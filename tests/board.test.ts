@@ -1,9 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { chance, glow } from "../src/map/glow.ts";
+import { chance, glow } from "../src/rules/glow.ts";
 import { HEIGHT, WIDTH, place, unplace, viewOf } from "../src/map/plane.ts";
 import { flightMs, nearestCity, placeLabels } from "../src/map/pick.ts";
 import { needle } from "../src/gauge.ts";
-import { hardKm, isRuledOut } from "../src/rules/geo.ts";
+import { hardKm, isRuledOut, likelyKm } from "../src/rules/geo.ts";
 import { rankFor, warmth } from "../src/rules/warmth.ts";
 import { band } from "../src/rules/share.ts";
 import cities from "../src/data/cities.json" with { type: "json" };
@@ -16,11 +16,11 @@ describe("lamps", () => {
     const used = [{ city: city("lima-pe"), ms: 38 }, { city: city("fortaleza-br"), ms: 102 }];
     for (const c of cities) expect(chance(c, used) === 0).toBe(isRuledOut(c, used));
   });
-  test("are brightest about 48 km away for each millisecond", () => {
+  test("are brightest where most real pings of that speed came from", () => {
     const used = [{ city: { ...city("lima-pe"), ...at(0, 0) }, ms: 100 }];
     const here = (km: number) => chance(at(0, km / 111.195), used);
-    expect(here(4800)).toBeGreaterThan(here(3000));
-    expect(here(4800)).toBeGreaterThan(here(7500));
+    expect(here(likelyKm(100))).toBeGreaterThan(here(3000));
+    expect(here(likelyKm(100))).toBeGreaterThan(here(8500));
     expect(here(9900)).toBeGreaterThan(0);
   });
   test("work across the date line", () => {

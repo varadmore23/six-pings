@@ -14,7 +14,9 @@
     "bake": "tsx tools/bake.ts",
     "publish-puzzles": "tsx tools/publish.ts",
     "validate": "tsx tools/validate.ts",
-    "test:browser": "playwright test --trace off"
+    "test:browser": "playwright test --trace off",
+    "judge": "tsx tools/judge.ts",
+    "grow-map": "tsx tools/freeze-cities.ts"
   },
   "dependencies": {
     "@fontsource-variable/national-park": "^6.0.1",

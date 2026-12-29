@@ -5,8 +5,11 @@ import type { City, LatLon, Pings } from "../src/rules/types.ts";
 /** Slack for city-level locations when checking against the speed of light. */
 const SLACK_KM = 100;
 export const ANSWER_MAX_MS = 10;
-const MAX_MISSING = 10;
+/** Ten silent cities, or more on a large map. */
+const maxMissing = (cities: number): number => Math.max(10, Math.floor(cities * 0.1));
 const NEAR_KM = 1500;
+/** The answer's neighbourhood needs most of its cities. */
+const MAX_NEAR_MISSING = 0.25;
 
 /** Every reason this puzzle would be unfair. An empty list means it is fair. */
 export function rejectReasons(x: { cities: City[]; pings: Pings; answer: string; server: LatLon }): string[] {
@@ -26,8 +29,9 @@ export function rejectReasons(x: { cities: City[]; pings: Pings; answer: string;
   check(answerMs >= ANSWER_MAX_MS, "answer-slow");
   check(heard.some((h) => h.city.id !== answer && h.ms <= answerMs), "answer-not-fastest");
   check(heard.some((h) => distanceKm(h.city, home) > hardKm(h.ms)), "answer-hidden");
-  check(silent.length > MAX_MISSING, "too-many-missing");
-  check(silent.some((c) => distanceKm(c, home) <= NEAR_KM), "missing-near-answer");
+  check(silent.length > maxMissing(cities.length), "too-many-missing");
+  const near = cities.filter((c) => c !== home && distanceKm(c, home) <= NEAR_KM);
+  check(near.filter((c) => silent.includes(c)).length > near.length * MAX_NEAR_MISSING, "missing-near-answer");
   check(successRate(cities, pings, answer) < MIN_SUCCESS, "too-hard");
   return reasons;
 }

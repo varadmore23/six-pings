@@ -8,6 +8,8 @@ export interface BakeDeps {
   cities: City[];
   /** "YYYY-MM-DD" */
   today: string;
+  /** Measurements kept from earlier runs, by anchor. */
+  raw?: { get(fqdn: string): Pings | undefined; put(anchor: Anchor, pings: Pings): void };
 }
 
 export interface Attempt {
@@ -23,14 +25,25 @@ const ERRORS_IN_A_ROW = 3;
 /** Faults of one anchor. Anything else is about the place, so another anchor there would not help. */
 const ANCHOR_FAULTS = new Set(["answer-slow", "answer-not-fastest", "answer-hidden", "faster-than-light"]);
 
-type Baked = { puzzle: Puzzle } | { rejected: string[]; successRate?: number };
+export type Baked = { puzzle: Puzzle } | { rejected: string[]; successRate?: number };
 
 export async function bakeOne(anchor: Anchor, answer: City, d: BakeDeps): Promise<Baked> {
   // One cheap test first: most unusable anchors fail here instead of costing a whole map.
-  const first = await d.measure(anchor.fqdn, [answer]);
-  if ((first[answer.id] ?? Infinity) >= ANSWER_MAX_MS) return { rejected: ["answer-slow"] };
+  const pings: Pings = { ...d.raw?.get(anchor.fqdn) };
+  const ask = async (cities: City[]) => {
+    const missing = cities.filter((c) => !(c.id in pings));
+    if (missing.length > 0) Object.assign(pings, await d.measure(anchor.fqdn, missing));
+  };
+  await ask([answer]);
+  if ((pings[answer.id] ?? Infinity) >= ANSWER_MAX_MS) return { rejected: ["answer-slow"] };
+  await ask(d.cities);
+  d.raw?.put(anchor, pings);
+  return judge(anchor, answer, pings, d);
+}
 
-  const pings = { ...(await d.measure(anchor.fqdn, d.cities.filter((c) => c.id !== answer.id))), ...first };
+/** Makes a puzzle from a finished measurement, or says why it would be unfair. */
+export function judge(anchor: Omit<Anchor, "fqdn" | "country">, answer: City, all: Pings, d: Pick<BakeDeps, "cities" | "today">): Baked {
+  const pings: Pings = Object.fromEntries(d.cities.map((c) => [c.id, all[c.id] ?? null]));
   const rejected = rejectReasons({ cities: d.cities, pings, answer: answer.id, server: anchor });
   const rate = successRate(d.cities, pings, answer.id);
   if (rejected.length > 0) return rejected.includes("too-hard") ? { rejected, successRate: rate } : { rejected };

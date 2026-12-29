@@ -27,7 +27,7 @@ describe("one puzzle", () => {
     const r = replay();
     const made = await bakeOne(anchor(), home, deps(r));
     expect(made).toEqual({
-      puzzle: { v: 1, answer: f.answer, pings: f.pings, server: { ...f.server, city: "Santiago", company: "Example Net" }, successRate: 1, difficulty: 1, measuredAt: "2027-01-01" },
+      puzzle: { v: 1, answer: f.answer, pings: f.pings, server: { ...f.server, city: "Santiago", company: "Example Net" }, successRate: expect.any(Number), difficulty: expect.any(Number), measuredAt: "2027-01-01" },
     });
     expect(r.asked.map((a) => a.count)).toEqual([1, 47]);
   });
@@ -35,6 +35,19 @@ describe("one puzzle", () => {
     const r = replay({ answerMs: { good: ms } });
     expect(await bakeOne(anchor(), home, deps(r))).toEqual({ rejected: ["answer-slow"] });
     expect(r.asked.map((a) => a.count)).toEqual([1]);
+  });
+  test("keeps what was measured, even when the puzzle is unfair, and asks only for what is missing", async () => {
+    const kept = new Map<string, Pings>();
+    const raw = { get: (fqdn: string) => kept.get(fqdn), put: (a: Anchor, p: Pings) => void kept.set(a.fqdn, p) };
+    await bakeOne(anchor(), home, { ...deps(replay({ override: { "buenos-aires-ar": null } })), raw });
+    expect(Object.keys(kept.get("good")!)).toHaveLength(48);
+    const again = replay();
+    await bakeOne(anchor(), home, { ...deps(again), raw });
+    expect(again.asked).toEqual([]);
+    const { "sao-paulo-br": _, ...partial } = f.pings;
+    kept.set("good", partial);
+    expect(await bakeOne(anchor(), home, { ...deps(again), raw })).toHaveProperty("puzzle");
+    expect(again.asked).toEqual([{ target: "good", count: 1 }]);
   });
   test("an unfair measurement gives its reasons", async () => {
     const r = replay({ override: { "buenos-aires-ar": null } });

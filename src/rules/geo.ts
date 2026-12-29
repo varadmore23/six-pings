@@ -3,9 +3,9 @@ import type { City, LatLon, UsedPing } from "./types.ts";
 const EARTH_KM = 6371;
 /** Light in fibre covers about 200 km per millisecond, there and back is half that. */
 const LIMIT_KM_PER_MS = 100;
-/** Median of 140 real pings, 29 December 2026. */
-const TYPICAL_KM_PER_MS = 48;
 const LIKELY_FLOOR_KM = 300;
+/** Below this, anywhere within the likely distance is as good as anywhere else. */
+export const QUICK_MS = 6.25;
 
 export function distanceKm(a: LatLon, b: LatLon): number {
   const rad = Math.PI / 180;
@@ -21,7 +21,12 @@ export function distanceKm(a: LatLon, b: LatLon): number {
 export const hardKm = (ms: number): number => ms * LIMIT_KM_PER_MS;
 
 /** The server is probably about this far away. A guide, never a proof. */
-export const likelyKm = (ms: number): number => Math.max(LIKELY_FLOOR_KM, ms * TYPICAL_KM_PER_MS);
+export function likelyKm(ms: number): number {
+  if (ms < QUICK_MS) return LIKELY_FLOOR_KM;
+  // The middle of 1,164 real pings, 29 December 2026: quick ones lose time at the ends, slow ones to detours.
+  const l = Math.log(ms / 50);
+  return Math.max(LIKELY_FLOOR_KM, 50 * Math.exp(4.05 + 1.1 * l - 0.12 * l * l));
+}
 
 /** The hard limit as shown to players, rounded up so it is never understated. */
 export const shownLimitKm = (ms: number): number => Math.ceil(hardKm(ms) / 100) * 100;

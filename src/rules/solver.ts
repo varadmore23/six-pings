@@ -1,45 +1,33 @@
 import { MAX_PINGS } from "./game.ts";
-import { distanceKm, isRuledOut } from "./geo.ts";
-import type { City, Difficulty, Pings, UsedPing } from "./types.ts";
-
-/** How badly a city fits one ping if the server were there. Lower is better. */
-function misfit(city: City, u: UsedPing): number {
-  const guess = Math.max(distanceKm(city, u.city), 50) / 62;
-  return (Math.log(Math.max(u.ms - 2, 0.5)) - Math.log(guess)) ** 2;
-}
-
-function solvesFrom(start: UsedPing, all: UsedPing[], answer: string): boolean {
-  const used = [start];
-  while (used.length <= MAX_PINGS) {
-    if (used.at(-1)!.city.id === answer) return true;
-    if (used.length === MAX_PINGS) return false;
-    let best: UsedPing | undefined;
-    let bestScore = Infinity;
-    for (const c of all) {
-      if (used.includes(c) || isRuledOut(c.city, used)) continue;
-      const score = used.reduce((sum, u) => sum + misfit(c.city, u), 0);
-      if (score < bestScore || (score === bestScore && best && c.city.id < best.city.id)) {
-        best = c;
-        bestScore = score;
-      }
-    }
-    if (!best) return false;
-    used.push(best);
-  }
-  return false;
-}
+import { distanceKm } from "./geo.ts";
+import { fit } from "./glow.ts";
+import type { City, Difficulty, Pings } from "./types.ts";
 
 /**
- * Share of games won by a careful player who uses only what a real player sees,
+ * Share of games won by a careful player who always pings the city where the lamps glow brightest,
  * starting once from every city.
  */
 export function successRate(cities: City[], pings: Pings, answer: string): number {
-  const all = cities.flatMap((city) => {
-    const ms = pings[city.id];
-    return ms == null ? [] : [{ city, ms }];
+  const heard = cities.filter((c) => pings[c.id] != null);
+  const home = heard.findIndex((c) => c.id === answer);
+  if (home < 0) return 0;
+  const fits = heard.map((from) => heard.map((c) => fit(distanceKm(c, from), pings[from.id]!)));
+  const wins = heard.filter((_, start) => {
+    const used = new Set([start]);
+    let glow = fits[start]!;
+    let at = start;
+    while (at !== home && used.size < MAX_PINGS) {
+      let best = -1;
+      for (let i = 0; i < glow.length; i++) if (glow[i]! > 0 && !used.has(i) && (best < 0 || glow[i]! > glow[best]!)) best = i;
+      if (best < 0) return false;
+      at = best;
+      used.add(at);
+      const next = fits[at]!;
+      glow = glow.map((g, i) => g * next[i]!);
+    }
+    return at === home;
   });
-  if (all.length === 0) return 0;
-  return all.filter((start) => solvesFrom(start, all, answer)).length / all.length;
+  return wins.length / heard.length;
 }
 
 export const MIN_SUCCESS = 0.4;

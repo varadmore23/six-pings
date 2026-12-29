@@ -137,6 +137,12 @@ describe("choosing map cities", () => {
     ]);
     expect(pickCities(probes, 1, 500)).toHaveLength(1);
   });
+  test("a map can grow without moving the cities it has", () => {
+    const at = (city: string, lon: number) => ({ city, country: "XX", lat: 0, lon });
+    const keep = [{ id: "old-xx", name: "Old", country: "XX", lat: 0, lon: 0 }];
+    const probes = [at("Old", 1), at("Old", 1), at("Close", 2), at("Close", 2), at("New", 10), at("New", 10)];
+    expect(pickCities(probes, 10, 300, keep).map((c) => [c.id, c.lon])).toEqual([["old-xx", 0], ["new-xx", 10]]);
+  });
   test("points scattered across one city count together, placed where most are", () => {
     const at = (lat: number, lon: number) => ({ city: "Berlin", country: "DE", lat, lon });
     const picked = pickCities([at(52.4, 13.07), at(52.52, 13.41), at(52.52, 13.41)], 5, 500);

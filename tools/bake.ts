@@ -8,7 +8,7 @@ import cities from "../src/data/cities.json" with { type: "json" };
 import { dayKey, daysBetween } from "../src/rules/day.ts";
 import { anchorsFor, fetchAnchors } from "./anchors.ts";
 import { runBake } from "./baking.ts";
-import { POOL_DIR as pool, poolIds, readPool, readPublished } from "./files.ts";
+import { POOL_DIR as pool, poolIds, readPool, readPublished, readRaw, writePool, writeRaw } from "./files.ts";
 import { createGlobalping } from "./globalping.ts";
 import { REPEAT_DAYS, planAhead } from "./schedule.ts";
 
@@ -33,13 +33,18 @@ const scramble = (id: string) => [...id].reduce((h, c) => Math.imul(h ^ c.charCo
 const anchors = new Map([...anchorsFor(cities, await fetchAnchors())].sort(([a], [b]) => scramble(a) - scramble(b)));
 
 const published = readPublished();
+const raw = new Map(readRaw().map((r) => [r.anchor.fqdn, r]));
 
 await runBake({
   cities, today, skip, anchors,
   count: Number(values.count ?? (values.ready ? cities.length : 20)),
   enough: () => values.ready === true && planAhead(readPool(), published, today, REPEAT_DAYS).short === null,
   measure: createGlobalping({ token: process.env.GLOBALPING_TOKEN }).measure,
-  save: (p) => writeFileSync(join(pool, `${p.answer}.json`), JSON.stringify(p) + "\n"),
+  save: writePool,
+  raw: {
+    get: (fqdn) => raw.get(fqdn)?.pings,
+    put: (anchor, pings) => writeRaw({ anchor, measuredAt: today, pings }),
+  },
   report(a) {
     const reasons = a.reasons.join(" ").replace(/[,\r\n]/g, ";");
     appendFileSync(reportFile, [today, a.answer, a.anchor, a.outcome, reasons, a.successRate?.toFixed(3) ?? ""].join(",") + "\n");

@@ -16,8 +16,11 @@ describe("distances", () => {
     expect(distanceKm({ lat: 0, lon: 179 }, { lat: 0, lon: -179 })).toBeCloseTo(222.4, 0);
   });
   test("solid ring is 100 km per millisecond", () => expect(hardKm(20)).toBe(2000));
-  test("dashed ring is 48 km per millisecond, never under 300", () => {
-    expect(likelyKm(50)).toBe(2400);
+  test("the likely distance follows real pings, never under 300 km", () => {
+    // Middle values of 1,164 real pings: about 57 km per ms at 50 ms, less for very quick and very slow ones.
+    expect(likelyKm(50) / 50).toBeCloseTo(57.4, 0);
+    expect(likelyKm(300) / 300).toBeLessThan(52);
+    expect(likelyKm(12) / 12).toBeLessThan(52);
     expect(likelyKm(2)).toBe(300);
   });
   test("shown limit rounds up so it is never understated", () => {

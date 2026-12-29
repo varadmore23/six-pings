@@ -20,8 +20,9 @@ function commonest(points: LatLon[]): LatLon {
   return { lat, lon };
 }
 
-/** The busiest cities that keep at least `gapKm` between them. Each needs two measuring points, so one can fail. */
-export function pickCities(probes: Probe[], count: number, gapKm: number): City[] {
+/** The busiest cities that keep at least `gapKm` between them. Each needs two measuring points, so one can fail.
+ * Cities in `keep` stay where they are, and the map grows around them. */
+export function pickCities(probes: Probe[], count: number, gapKm: number, keep: City[] = []): City[] {
   const places: { name: string; country: string; probes: Probe[] }[] = [];
   for (const p of probes) {
     const place = places.find((x) => x.name === p.city && x.country === p.country && distanceKm(x.probes[0]!, p) <= ONE_CITY_KM);
@@ -32,7 +33,7 @@ export function pickCities(probes: Probe[], count: number, gapKm: number): City[
     .filter((x) => x.probes.length >= 2)
     .map((x) => ({ city: { id: cityId(x.name, x.country), name: x.name, country: x.country, ...commonest(x.probes) }, probes: x.probes.length }))
     .sort((a, b) => b.probes - a.probes || a.city.id.localeCompare(b.city.id));
-  const chosen: City[] = [];
+  const chosen = [...keep];
   for (const { city } of busiest) {
     if (chosen.length === count) break;
     if (chosen.every((c) => c.id !== city.id && distanceKm(c, city) >= gapKm)) chosen.push(city);
