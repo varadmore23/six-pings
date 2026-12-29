@@ -80,6 +80,14 @@ describe("a run", () => {
     const { log } = await run(replay(), { anchors: several(10), count: 4 });
     expect(new Set(log.map((a) => a.answer)).size).toBe(4);
   });
+  test("stops as soon as there are enough", async () => {
+    const r = replay();
+    const saved: Puzzle[] = [];
+    await runBake({ ...deps(r), count: 10, skip: new Set(), anchors: several(10), enough: () => r.asked.length >= 2, save: (p) => void saved.push(p), report: () => {} });
+    expect(r.asked.length).toBeLessThan(10);
+    await runBake({ ...deps(r), count: 10, skip: new Set(), anchors: several(10), enough: () => true, save: (p) => void saved.push(p), report: () => {} });
+    expect(r.asked.length).toBeLessThan(10);
+  });
   test("three service errors in a row end the run", async () => {
     const { log } = await run(replay({ fail: () => true }), { anchors: several(10), count: 10 });
     expect(log).toHaveLength(3);

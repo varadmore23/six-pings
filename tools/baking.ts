@@ -52,12 +52,15 @@ export async function runBake(o: BakeDeps & {
   count: number;
   skip: Set<string>;
   anchors: Map<string, Anchor[]>;
+  /** Asked before each city; true ends the run early. */
+  enough?(): boolean;
   save(p: Puzzle): void;
   report(a: Attempt): void;
 }): Promise<void> {
   let errors = 0;
   const todo = [...o.anchors].filter(([id]) => !o.skip.has(id)).slice(0, o.count);
   for (const [id, anchors] of todo) {
+    if (o.enough?.()) return;
     const answer = o.cities.find((c) => c.id === id)!;
     for (const anchor of anchors.slice(0, ANCHORS_PER_CITY)) {
       const attempt = { answer: id, anchor: anchor.fqdn };

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { decode, encode } from "../src/rules/codec.ts";
 import { addDays } from "../src/rules/day.ts";
-import { planAhead, planWeek, problems } from "../tools/schedule.ts";
+import { nextMonday, planAhead, planWeek, problems } from "../tools/schedule.ts";
 import type { DailyPuzzle, Puzzle } from "../src/rules/types.ts";
 import { fixture, puzzleFrom } from "./helpers.ts";
 
@@ -58,6 +58,10 @@ describe("planning ahead", () => {
     const plan = planAhead(pool(40), first, "2027-01-05", 60);
     expect(plan[0]!.date).toBe("2027-01-11");
     expect(plan).toHaveLength(28);
+  });
+  test("knows which week comes next", () => {
+    expect(nextMonday([], "2026-12-20")).toBe(MONDAY);
+    expect(nextMonday(planWeek(pool(7), MONDAY, [], 60), "2027-01-05")).toBe("2027-01-11");
   });
   test("does nothing when enough is ready", () => {
     const ready = planAhead(pool(40), [], "2027-01-04", 60);

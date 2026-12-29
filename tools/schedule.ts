@@ -37,11 +37,16 @@ function mondayOf(date: string): string {
   return addDays(FIRST_DAY, Math.floor(past / 7) * 7);
 }
 
-/** Whole weeks to add so that 30 days are ready. Throws, adding nothing, if any week cannot be filled. */
-export function planAhead(pool: Puzzle[], published: Used[], today: string, repeatDays: number): DailyPuzzle[] {
+/** Start of the first week that still needs puzzles. */
+export function nextMonday(published: Used[], today: string): string {
   const last = published.reduce((latest, p) => (p.date > latest ? p.date : latest), "");
   const starts = [FIRST_DAY, mondayOf(today), last && addDays(last, 1)];
-  let monday = starts.reduce((a, b) => (a > b ? a : b));
+  return starts.reduce((a, b) => (a > b ? a : b));
+}
+
+/** Whole weeks to add so that 30 days are ready. Throws, adding nothing, if any week cannot be filled. */
+export function planAhead(pool: Puzzle[], published: Used[], today: string, repeatDays: number): DailyPuzzle[] {
+  let monday = nextMonday(published, today);
   const plan: DailyPuzzle[] = [];
   while (addDays(monday, -1) < addDays(today, DAYS_READY)) {
     plan.push(...planWeek(pool, monday, [...published, ...plan], repeatDays));
