@@ -1,0 +1,395 @@
+{
+ "server": {
+  "lat": -26.2,
+  "lon": 28.05
+ },
+ "answer": "johannesburg-za",
+ "cities": [
+  {
+   "id": "frankfurt-de",
+   "name": "Frankfurt",
+   "country": "DE",
+   "lat": 50.1,
+   "lon": 8.63
+  },
+  {
+   "id": "singapore-sg",
+   "name": "Singapore",
+   "country": "SG",
+   "lat": 1.28,
+   "lon": 103.85
+  },
+  {
+   "id": "tokyo-jp",
+   "name": "Tokyo",
+   "country": "JP",
+   "lat": 35.69,
+   "lon": 139.69
+  },
+  {
+   "id": "los-angeles-us",
+   "name": "Los Angeles",
+   "country": "US",
+   "lat": 34.05,
+   "lon": -118.24
+  },
+  {
+   "id": "hong-kong-hk",
+   "name": "Hong Kong",
+   "country": "HK",
+   "lat": 22.28,
+   "lon": 114.17
+  },
+  {
+   "id": "moscow-ru",
+   "name": "Moscow",
+   "country": "RU",
+   "lat": 55.75,
+   "lon": 37.62
+  },
+  {
+   "id": "helsinki-fi",
+   "name": "Helsinki",
+   "country": "FI",
+   "lat": 60.17,
+   "lon": 24.94
+  },
+  {
+   "id": "new-york-us",
+   "name": "New York",
+   "country": "US",
+   "lat": 40.83,
+   "lon": -74.14
+  },
+  {
+   "id": "sydney-au",
+   "name": "Sydney",
+   "country": "AU",
+   "lat": -33.77,
+   "lon": 150.9
+  },
+  {
+   "id": "warsaw-pl",
+   "name": "Warsaw",
+   "country": "PL",
+   "lat": 52.23,
+   "lon": 21.01
+  },
+  {
+   "id": "chicago-us",
+   "name": "Chicago",
+   "country": "US",
+   "lat": 41.85,
+   "lon": -87.65
+  },
+  {
+   "id": "sao-paulo-br",
+   "name": "Sao Paulo",
+   "country": "BR",
+   "lat": -23.55,
+   "lon": -46.64
+  },
+  {
+   "id": "jakarta-id",
+   "name": "Jakarta",
+   "country": "ID",
+   "lat": -6.21,
+   "lon": 106.85
+  },
+  {
+   "id": "mumbai-in",
+   "name": "Mumbai",
+   "country": "IN",
+   "lat": 19.07,
+   "lon": 72.88
+  },
+  {
+   "id": "dallas-us",
+   "name": "Dallas",
+   "country": "US",
+   "lat": 32.78,
+   "lon": -96.81
+  },
+  {
+   "id": "sofia-bg",
+   "name": "Sofia",
+   "country": "BG",
+   "lat": 42.7,
+   "lon": 23.32
+  },
+  {
+   "id": "taipei-tw",
+   "name": "Taipei",
+   "country": "TW",
+   "lat": 25.01,
+   "lon": 121.47
+  },
+  {
+   "id": "bangkok-th",
+   "name": "Bangkok",
+   "country": "TH",
+   "lat": 13.75,
+   "lon": 100.5
+  },
+  {
+   "id": "madrid-es",
+   "name": "Madrid",
+   "country": "ES",
+   "lat": 40.43,
+   "lon": -3.62
+  },
+  {
+   "id": "miami-us",
+   "name": "Miami",
+   "country": "US",
+   "lat": 25.77,
+   "lon": -80.19
+  },
+  {
+   "id": "dublin-ie",
+   "name": "Dublin",
+   "country": "IE",
+   "lat": 53.33,
+   "lon": -6.25
+  },
+  {
+   "id": "seattle-us",
+   "name": "Seattle",
+   "country": "US",
+   "lat": 47.61,
+   "lon": -122.33
+  },
+  {
+   "id": "seoul-kr",
+   "name": "Seoul",
+   "country": "KR",
+   "lat": 37.53,
+   "lon": 126.88
+  },
+  {
+   "id": "johannesburg-za",
+   "name": "Johannesburg",
+   "country": "ZA",
+   "lat": -26.2,
+   "lon": 28.04
+  },
+  {
+   "id": "atlanta-us",
+   "name": "Atlanta",
+   "country": "US",
+   "lat": 33.75,
+   "lon": -84.39
+  },
+  {
+   "id": "santiago-cl",
+   "name": "Santiago",
+   "country": "CL",
+   "lat": -33.46,
+   "lon": -70.65
+  },
+  {
+   "id": "ho-chi-minh-city-vn",
+   "name": "Ho Chi Minh City",
+   "country": "VN",
+   "lat": 10.82,
+   "lon": 106.63
+  },
+  {
+   "id": "dhaka-bd",
+   "name": "Dhaka",
+   "country": "BD",
+   "lat": 23.87,
+   "lon": 90.4
+  },
+  {
+   "id": "auckland-nz",
+   "name": "Auckland",
+   "country": "NZ",
+   "lat": -36.89,
+   "lon": 174.77
+  },
+  {
+   "id": "sandefjord-no",
+   "name": "Sandefjord",
+   "country": "NO",
+   "lat": 59.17,
+   "lon": 10.21
+  },
+  {
+   "id": "tel-aviv-il",
+   "name": "Tel Aviv",
+   "country": "IL",
+   "lat": 32.08,
+   "lon": 34.78
+  },
+  {
+   "id": "melbourne-au",
+   "name": "Melbourne",
+   "country": "AU",
+   "lat": -37.75,
+   "lon": 144.76
+  },
+  {
+   "id": "tehran-ir",
+   "name": "Tehran",
+   "country": "IR",
+   "lat": 35.69,
+   "lon": 51.42
+  },
+  {
+   "id": "hanoi-vn",
+   "name": "Hanoi",
+   "country": "VN",
+   "lat": 21.02,
+   "lon": 105.85
+  },
+  {
+   "id": "almaty-kz",
+   "name": "Almaty",
+   "country": "KZ",
+   "lat": 43.25,
+   "lon": 76.91
+  },
+  {
+   "id": "marseille-fr",
+   "name": "Marseille",
+   "country": "FR",
+   "lat": 43.3,
+   "lon": 5.38
+  },
+  {
+   "id": "beijing-cn",
+   "name": "Beijing",
+   "country": "CN",
+   "lat": 39.91,
+   "lon": 116.4
+  },
+  {
+   "id": "queretaro-mx",
+   "name": "Queretaro",
+   "country": "MX",
+   "lat": 20.58,
+   "lon": -100.29
+  },
+  {
+   "id": "bengaluru-in",
+   "name": "Bengaluru",
+   "country": "IN",
+   "lat": 12.98,
+   "lon": 77.6
+  },
+  {
+   "id": "calgary-ca",
+   "name": "Calgary",
+   "country": "CA",
+   "lat": 51.16,
+   "lon": -114.06
+  },
+  {
+   "id": "novosibirsk-ru",
+   "name": "Novosibirsk",
+   "country": "RU",
+   "lat": 55.04,
+   "lon": 82.93
+  },
+  {
+   "id": "cape-town-za",
+   "name": "Cape Town",
+   "country": "ZA",
+   "lat": -33.93,
+   "lon": 18.42
+  },
+  {
+   "id": "buenos-aires-ar",
+   "name": "Buenos Aires",
+   "country": "AR",
+   "lat": -34.61,
+   "lon": -58.38
+  },
+  {
+   "id": "lagos-ng",
+   "name": "Lagos",
+   "country": "NG",
+   "lat": 6.45,
+   "lon": 3.39
+  },
+  {
+   "id": "fortaleza-br",
+   "name": "Fortaleza",
+   "country": "BR",
+   "lat": -3.72,
+   "lon": -38.54
+  },
+  {
+   "id": "winnipeg-ca",
+   "name": "Winnipeg",
+   "country": "CA",
+   "lat": 49.88,
+   "lon": -97.15
+  },
+  {
+   "id": "dubai-ae",
+   "name": "Dubai",
+   "country": "AE",
+   "lat": 25.08,
+   "lon": 55.31
+  },
+  {
+   "id": "brisbane-au",
+   "name": "Brisbane",
+   "country": "AU",
+   "lat": -27.55,
+   "lon": 153.03
+  }
+ ],
+ "pings": {
+  "frankfurt-de": 171.706,
+  "singapore-sg": 329.945,
+  "tokyo-jp": 378.999,
+  "los-angeles-us": 239.975,
+  "hong-kong-hk": 333.603,
+  "moscow-ru": 211.632,
+  "helsinki-fi": 197.868,
+  "new-york-us": 226.097,
+  "sydney-au": 404.761,
+  "warsaw-pl": 192.997,
+  "chicago-us": 243.791,
+  "sao-paulo-br": 334.095,
+  "jakarta-id": 326.497,
+  "mumbai-in": 273.952,
+  "dallas-us": 262.116,
+  "sofia-bg": 204.248,
+  "taipei-tw": 419.652,
+  "bangkok-th": 342.693,
+  "madrid-es": 185.962,
+  "miami-us": 268.617,
+  "dublin-ie": 169.139,
+  "seattle-us": 296.449,
+  "seoul-kr": 325.442,
+  "johannesburg-za": 2.906,
+  "atlanta-us": 246.634,
+  "santiago-cl": 378.032,
+  "ho-chi-minh-city-vn": null,
+  "dhaka-bd": 350.376,
+  "auckland-nz": 434.529,
+  "sandefjord-no": 198.702,
+  "tel-aviv-il": 213.69,
+  "melbourne-au": 315.863,
+  "tehran-ir": 244.111,
+  "hanoi-vn": 341.013,
+  "almaty-kz": 246.69,
+  "marseille-fr": 175.039,
+  "beijing-cn": 365.508,
+  "queretaro-mx": 317.574,
+  "bengaluru-in": 302.88,
+  "calgary-ca": 361.51,
+  "novosibirsk-ru": 291.934,
+  "cape-town-za": 22.173,
+  "buenos-aires-ar": 393.394,
+  "lagos-ng": 76.408,
+  "fortaleza-br": 114.059,
+  "winnipeg-ca": 353.063,
+  "dubai-ae": 411.714,
+  "brisbane-au": 340.472
+ }
+}

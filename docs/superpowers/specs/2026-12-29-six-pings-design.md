@@ -1,0 +1,140 @@
+# Six Pings: design
+
+29 December 2026. Status: approved by the user on 29 December 2026.
+Four corrections made while planning are marked **[corrected]**.
+
+## What it is and why
+
+A daily browser puzzle. A server is hidden somewhere on Earth. Tap a city and see how long a real ping from there took.
+Nothing travels faster than light in fibre, so each time draws a circle the server must be inside. Find the city next to
+it within six pings. Everyone gets the same puzzle each day.
+
+Assumed purpose (mine, not confirmed): something people play daily and share, and that shows off its builder.
+
+**Success:** a stranger finishes a first game without help, understands why the circles work, and wants tomorrow's puzzle.
+
+**Goals:** one kind of tap; real measurements; the same puzzle for everyone; a result worth sharing; almost no upkeep.
+
+**Not in version 1:** live pings while playing, typing in your own address, accounts, leaderboards, a pin-drop mode,
+government-website puzzles.
+
+**It has failed if:** winning feels like luck, the game states something physically false, or it burdens the volunteers
+who run the servers.
+
+## Approaches considered
+
+| | Trade-off | Decision |
+|---|---|---|
+| **Hit the city** | One tap, shares like Wordle. A hard day can end in a miss | **Chosen by the user** |
+| Drop a pin after six pings | Fairer where cities are close together. Extra step, untested | Rejected |
+| Live pings while playing | Feels alive. Scores not comparable, answer visible in the browser, hourly limits | Ruled out earlier |
+
+## How a game goes
+
+```
++----------------------------------------------------------+
+|  SIX PINGS   #12   Tuesday   difficulty 2/5        ?  =  |
+|                                                          |
+|      [ world map: 109 city dots, land not yet ruled      |
+|        out stays bright, everything else dims ]          |
+|                                                          |
+|  1  Fortaleza      89 ms   within 9,000 km               |
+|  2  São Paulo      49 ms   within 4,900 km               |
+|  3  Buenos Aires   20 ms   within 2,100 km               |
+|  _  tap a city, or search [__________]                   |
++----------------------------------------------------------+
+```
+
+1. Tap a dot, or find it by search. A second tap on "Ping from here" confirms, so nobody wastes a ping by accident.
+2. The ping appears with two rings:
+   - **Solid, the hard limit:** milliseconds x 100 km. The server cannot be outside it. Land outside any one solid ring dims.
+     **[corrected]** Distances shown are rounded up to the next 100 km, so the limit is never understated.
+   - **Dashed, the likely distance:** milliseconds x 48 km, never under 300 km. Labelled "probably about here", never as proof.
+3. Pinging the answer city wins. After six misses the answer is shown.
+4. The end screen shows the city, all rings, and one plain explanation, for example how much further than a straight
+   line the slowest ping probably travelled.
+5. Share text has no spoilers. Colours show how fast each ping was:
+
+```
+Six Pings #12  4/6
+🟨🟧🟧🟩
+```
+
+Bands: 🟦 120 ms or more, 🟨 50-119, 🟧 15-49, 🟥 under 15, 🟩 found.
+
+- **First visit:** a guided three-ping practice game using the Santiago data. It teaches both rings, then opens today's puzzle.
+- **Kept on the device only:** today's progress, streak, spread of results. No accounts and no tracking.
+- **New puzzle:** at midnight in the player's own time zone.
+- **Phones: [corrected]** on a phone, cities 500 km apart are about 5 pixels apart, so the map must zoom and pan.
+- **Accessible:** fully playable by keyboard and search; every ping is also written as text; colour is never the only signal.
+
+## Where puzzles come from
+
+A scheduled job runs weekly and keeps 30 days of puzzles ready. If it breaks, there is a month to notice.
+
+1. **Map cities:** 109 cities at least 500 km apart, each with two or more Globalping measuring points. The list is frozen
+   for launch, so the map does not shift from day to day.
+2. **Hidden server:** a RIPE Atlas anchor (a public server that exists to be measured) within 150 km of a map city. That
+   city is the answer. No answer repeats within 60 days.
+   **[corrected]** If fewer than 67 answers survive the rules, that window shrinks to the number of answers minus 14.
+3. **Measure:** ping it once from every map city, three packets each, keeping the fastest. Retry the missing ones once.
+4. **Reject the puzzle if any of these is true:**
+   - any time is faster than light allows, with 100 km of slack (a location is wrong);
+   - the answer city's ping is 10 ms or more, or is not the fastest on the map;
+   - **[corrected]** any solid ring would dim the answer city itself (the server can be 150 km away from it);
+   - more than 10 cities gave no answer, or any city within 1,500 km of the answer gave none;
+   - the simulated careful player solves it in six less than 40% of the time.
+5. **Rate difficulty** by that player's success rate, and run the week from easy on Monday to hard on Sunday.
+6. **Publish** one small file per day. A city with no answer that day is greyed out and cannot be tapped.
+
+## What was measured on 29 December 2026
+
+- Globalping: 5,738 measuring points in 1,136 cities.
+- 48 cities pinged servers in Santiago, Johannesburg and Falkenstein: 143 of 144 answered, none beat light speed.
+- A careful simulated player solved them in six 100%, 89% and 24% of the time; random play managed 10%. Falkenstein would
+  be rejected by the rule above.
+- Real distance per millisecond: median 48 km, middle half 37-56 km (140 pings). This sets the dashed ring.
+- Ordinary cloud test servers gave only 31 different answers. RIPE Atlas has 1,130 active anchors in 117 countries, near 84 of
+  the 109 cities. In a sample of 40, 35 answered and 32 were under 10 ms.
+
+**Not yet known:** how hard the 109-city map is (the trial used 48), and how many of the 84 survive every rule.
+
+## How it is built (my calls)
+
+- **Website:** TypeScript and Vite, no framework. d3-geo draws the map, because circles on a globe must be bent
+  correctly on a flat map. Land shapes from Natural Earth (public domain).
+- **Hosting:** static, on Vercel or GitHub Pages. No server and no database.
+- **Puzzle job:** a GitHub Actions schedule. It uses a free Globalping account token, kept as a repository secret,
+  because shared build machines may use up the 250-an-hour anonymous limit. Players never need a key.
+- **Parts:** (1) puzzle maker, (2) game rules with no screen code, (3) map and rings, (4) page, storage and sharing. The
+  simulated player uses the same rules code as the game.
+- **Cheating:** the answer is lightly scrambled in the file, but can be dug out. Accepted; preventing it needs a server.
+
+## When things go wrong
+
+- Today's file is missing: offer the practice game and say today's puzzle is late.
+- The device blocks storage: the game still works, without a streak.
+- The weekly job makes too few puzzles: it fails loudly by email and never publishes a rejected one.
+
+## Tests
+
+- Rules: ring sizes, win and loss, share text, day change, no double pings.
+- Puzzle maker: runs on recorded data; every rejection rule has a case that triggers it.
+- Every published file is checked against all rules before release.
+- A browser test plays one full win and one full loss, on phone and desktop sizes.
+- Five people who have not seen it play a first game while someone watches silently.
+
+## Order of work and gates
+
+1. **Puzzle maker first.** Make 20 real puzzles on the 109-city map. **Gate:** at least 12 pass and they span easy to hard. If
+   not, adjust the map before building any screens.
+2. Rules, map and rings, playable with one puzzle.
+3. Practice game, sharing, streaks, accessibility.
+4. Scheduled job and hosting.
+5. **Gate before launch:** ask Globalping and RIPE NCC whether publishing these results in a game is acceptable. I found no rule
+   either way. The game credits both.
+
+## Left to the builder
+
+Visual style, wording, animation, exact file format, and the simulated player's method, as long as it uses only what a
+real player can see.
