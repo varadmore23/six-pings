@@ -16,16 +16,25 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - name: Measure until a week is ready
-        run: npm run bake -- --ready 7
+      # A failed step still fails the run, but what was measured is always kept for the next one.
+      - name: Measure until 30 days can be filled
+        run: npm run bake -- --ready
+        timeout-minutes: 320
         env:
           GLOBALPING_TOKEN: ${{ secrets.GLOBALPING_TOKEN }}
-      - run: npm run publish-puzzles
-      - run: npm run validate
+      - if: ${{ !cancelled() }}
+        run: npm run publish-puzzles
+      - id: validate
+        if: ${{ !cancelled() }}
+        run: npm run validate
       - name: Save
+        if: ${{ !cancelled() }}
+        env:
+          VALID: ${{ steps.validate.outcome }}
         run: |
           git config user.name "puzzle maker"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add pool public/puzzles
+          git add pool
+          if [ "$VALID" = success ]; then git add public/puzzles; fi
           git diff --cached --quiet || git commit -m "chore: new puzzles"
           git push

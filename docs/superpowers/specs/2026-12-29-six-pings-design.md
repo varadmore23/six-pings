@@ -138,3 +138,13 @@ A scheduled job runs weekly and keeps 30 days of puzzles ready. If it breaks, th
 
 Visual style, wording, animation, exact file format, and the simulated player's method, as long as it uses only what a
 real player can see.
+
+## Changed after the first playable version (29 December 2026)
+
+The first look was rejected as dull. These replace the matching parts above.
+
+- The flat map is now a globe that turns. Ruled-out parts go dark. The dashed ring is now a pink belt, 37 to 56 km per millisecond, where the middle half of 140 real pings landed. The words "probably about here" stay, in a key and in every ping's text.
+- A ping is an event: a shockwave, a timer that races up, then Freezing, Lukewarm, Hot, Burning or Found it. A ping is saved when it is sent, so a reload cannot win it back.
+- Sounds are made in the browser from notes, with no audio files. One button switches them off for good.
+- Wins have ranks and confetti. The result shows streaks and a countdown.
+- With reduced motion set, everything lands at once and nothing moves.

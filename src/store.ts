@@ -17,6 +17,8 @@ export interface Store {
   finish(date: string, g: Game): void;
   seenIntro(): boolean;
   markIntro(): void;
+  sound(): boolean;
+  setSound(on: boolean): void;
 }
 
 const PREFIX = "six-pings:";
@@ -103,5 +105,7 @@ export function createStore(storage: Storage | null): Store {
     },
     seenIntro: () => read("intro") === true,
     markIntro: () => write("intro", true),
+    sound: () => read("sound") !== false,
+    setSound: (on) => write("sound", on),
   };
 }

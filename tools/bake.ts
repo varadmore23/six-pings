@@ -1,6 +1,6 @@
 // Measures new puzzles into pool/.
 //   npm run bake -- --count 20   try 20 more cities
-//   npm run bake -- --ready 7    try cities until 7 puzzles can be used in the next unpublished week
+//   npm run bake -- --ready      try cities until the next 30 days can be filled
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -10,12 +10,12 @@ import { anchorsFor, fetchAnchors } from "./anchors.ts";
 import { runBake } from "./baking.ts";
 import { POOL_DIR as pool, poolIds, readPool, readPublished } from "./files.ts";
 import { createGlobalping } from "./globalping.ts";
-import { REPEAT_DAYS, eligible, nextMonday } from "./schedule.ts";
+import { REPEAT_DAYS, planAhead } from "./schedule.ts";
 
 const RETRY_AFTER_DAYS = 30;
 const HEADER = "date,answer,anchor,outcome,reasons,success_rate\n";
 
-const { values } = parseArgs({ options: { count: { type: "string" }, ready: { type: "string" } } });
+const { values } = parseArgs({ options: { count: { type: "string" }, ready: { type: "boolean" } } });
 const reportFile = join(pool, "report.csv");
 const today = dayKey(new Date());
 
@@ -33,12 +33,11 @@ const scramble = (id: string) => [...id].reduce((h, c) => Math.imul(h ^ c.charCo
 const anchors = new Map([...anchorsFor(cities, await fetchAnchors())].sort(([a], [b]) => scramble(a) - scramble(b)));
 
 const published = readPublished();
-const monday = nextMonday(published, today);
 
 await runBake({
   cities, today, skip, anchors,
   count: Number(values.count ?? (values.ready ? cities.length : 20)),
-  enough: () => values.ready !== undefined && eligible(readPool(), monday, published, REPEAT_DAYS).length >= Number(values.ready),
+  enough: () => values.ready === true && planAhead(readPool(), published, today, REPEAT_DAYS).short === null,
   measure: createGlobalping({ token: process.env.GLOBALPING_TOKEN }).measure,
   save: (p) => writeFileSync(join(pool, `${p.answer}.json`), JSON.stringify(p) + "\n"),
   report(a) {

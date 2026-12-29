@@ -46,16 +46,16 @@ describe("a week", () => {
 
 describe("planning ahead", () => {
   test("fills whole weeks until 30 days are covered", () => {
-    const plan = planAhead(pool(40), [], "2027-01-04", 60);
+    const plan = planAhead(pool(40), [], "2027-01-04", 60).days;
     expect(plan).toHaveLength(35);
     expect(plan.at(-1)!.date).toBe("2027-02-07");
   });
   test("starts at the first day, not before it", () => {
-    expect(planAhead(pool(60), [], "2026-12-20", 60)[0]!.date).toBe(MONDAY);
+    expect(planAhead(pool(60), [], "2026-12-20", 60).days[0]!.date).toBe(MONDAY);
   });
   test("continues after the last published week", () => {
     const first = planWeek(pool(7), MONDAY, [], 60);
-    const plan = planAhead(pool(40), first, "2027-01-05", 60);
+    const plan = planAhead(pool(40), first, "2027-01-05", 60).days;
     expect(plan[0]!.date).toBe("2027-01-11");
     expect(plan).toHaveLength(28);
   });
@@ -64,22 +64,42 @@ describe("planning ahead", () => {
     expect(nextMonday(planWeek(pool(7), MONDAY, [], 60), "2027-01-05")).toBe("2027-01-11");
   });
   test("does nothing when enough is ready", () => {
-    const ready = planAhead(pool(40), [], "2027-01-04", 60);
-    expect(planAhead(pool(40), ready, "2027-01-05", 60)).toEqual([]);
+    const ready = planAhead(pool(40), [], "2027-01-04", 60).days;
+    expect(planAhead(pool(40), ready, "2027-01-05", 60).days).toEqual([]);
+  });
+  test("publishes the weeks it can fill and names the first it cannot", () => {
+    const plan = planAhead(pool(16), [], "2027-01-04", 60);
+    expect(plan.days).toHaveLength(14);
+    expect(plan.short).toMatch(/2 puzzles .*2027-01-18, need 7/);
+    expect(planAhead(pool(40), [], "2027-01-04", 60).short).toBeNull();
+  });
+  test("a missed weekly run is caught up by the next one", () => {
+    let published = planAhead(pool(35), [], "2027-01-04", 60).days;
+    // The run of 13 January never happened. On the 20th, measuring goes on until nothing is short.
+    let size = 35;
+    while (planAhead(pool(size), published, "2027-01-20", 60).short) size++;
+    published = [...published, ...planAhead(pool(size), published, "2027-01-20", 60).days];
+    expect(published.at(-1)!.date >= "2027-02-19").toBe(true);
+    expect(size).toBe(49);
   });
   test("skips days nobody can play any more after a long outage", () => {
     const first = planWeek(pool(7), MONDAY, [], 60);
-    expect(planAhead(pool(60), first, "2027-02-03", 60)[0]!.date).toBe("2027-02-01");
+    expect(planAhead(pool(60), first, "2027-02-03", 60).days[0]!.date).toBe("2027-02-01");
   });
 });
 
 describe("validating what is published", () => {
   const good = () => [MONDAY, "2027-01-05"].map((date, i) => ({ ...made(["santiago-cl", "buenos-aires-ar"][i]!), number: i + 1, date }));
-  const only = (list: DailyPuzzle[], rejects: string[] = []) => problems(list, santiago.cities, 60, () => rejects);
+  const only = (list: DailyPuzzle[], rejects: string[] = []) => problems(list, santiago.cities, 60, MONDAY, () => rejects);
   test("nothing wrong", () => expect(only(good())).toEqual([]));
   test("a missing day", () => {
     const [a, b] = good();
     expect(only([a!, { ...b!, date: "2027-01-06", number: 3 }]).join()).toMatch(/2027-01-05.*missing/);
+  });
+  test("days lost in the past are not held against today's files", () => {
+    const [a, b] = good();
+    const list = [a!, { ...b!, date: "2027-01-06", number: 3 }];
+    expect(problems(list, santiago.cities, 60, "2027-01-06", () => [])).toEqual([]);
   });
   test("an answer repeated too soon", () => {
     const [a, b] = good();

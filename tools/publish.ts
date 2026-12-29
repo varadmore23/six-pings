@@ -1,4 +1,5 @@
 // Turns pool puzzles into dated files until 30 days are ready. Never changes a file that exists.
+// If the pool runs out first, it publishes the whole weeks it can fill and exits 1.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { encode } from "../src/rules/codec.ts";
@@ -6,7 +7,12 @@ import { dayKey } from "../src/rules/day.ts";
 import { PUZZLE_DIR, readPool, readPublished } from "./files.ts";
 import { REPEAT_DAYS, planAhead } from "./schedule.ts";
 
-const plan = planAhead(readPool(), readPublished(), dayKey(new Date()), REPEAT_DAYS);
+const { days, short } = planAhead(readPool(), readPublished(), dayKey(new Date()), REPEAT_DAYS);
 mkdirSync(PUZZLE_DIR, { recursive: true });
-for (const p of plan) writeFileSync(join(PUZZLE_DIR, `${p.date}.json`), encode(p) + "\n", { flag: "wx" });
-console.log(plan.length ? `Published ${plan.length} days, up to ${plan.at(-1)!.date}` : "Enough days are ready");
+for (const p of days) writeFileSync(join(PUZZLE_DIR, `${p.date}.json`), encode(p) + "\n", { flag: "wx" });
+if (days.length) console.log(`Published ${days.length} days, up to ${days.at(-1)!.date}`);
+if (short) {
+  console.error(short);
+  process.exit(1);
+}
+if (!days.length) console.log("Enough days are ready");

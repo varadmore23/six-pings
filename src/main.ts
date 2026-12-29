@@ -1,7 +1,5 @@
-import "@fontsource/alegreya-sans/latin-400.css";
-import "@fontsource/alegreya-sans/latin-500.css";
-import "@fontsource/alegreya-sans/latin-500-italic.css";
-import "@fontsource/alegreya-sans/latin-800.css";
+import "@fontsource/lilita-one/latin-400.css";
+import "@fontsource-variable/nunito/wght.css";
 import "./style.css";
 import { startApp } from "./app.ts";
 

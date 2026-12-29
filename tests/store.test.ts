@@ -75,6 +75,12 @@ describe("statistics", () => {
     store.finish("2027-02-04", lost);
     expect(store.stats()).toMatchObject({ streak: 0, played: 4 });
   });
+  test("sound is on until switched off, and stays off", () => {
+    const s = memory();
+    expect(createStore(s).sound()).toBe(true);
+    createStore(s).setSound(false);
+    expect(createStore(s).sound()).toBe(false);
+  });
   test("the introduction is shown once", () => {
     const s = memory();
     expect(createStore(s).seenIntro()).toBe(false);

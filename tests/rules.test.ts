@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { distanceKm, hardKm, isRuledOut, likelyKm, shownLimitKm } from "../src/rules/geo.ts";
-import { newGame, play } from "../src/rules/game.ts";
+import { newGame, play, restore } from "../src/rules/game.ts";
 import { shareText } from "../src/rules/share.ts";
 import { FIRST_DAY, addDays, dayKey, puzzleNumber } from "../src/rules/day.ts";
 import { fixture, puzzleFrom } from "./helpers.ts";
@@ -51,6 +51,16 @@ describe("game", () => {
     expect(play(g, puzzle, "toString")).toBe(g);
     const done = playAll([puzzle.answer]);
     expect(play(done, puzzle, wrong[0]!)).toBe(done);
+  });
+});
+
+describe("a saved game", () => {
+  test("is replayed, so its status always fits its pings", () => {
+    const used = [...wrong.slice(0, 2), puzzle.answer];
+    expect(restore(puzzle, { used, status: "won" })).toEqual({ used, status: "won" });
+    expect(restore(puzzle, { used: [], status: "won" })).toEqual(newGame());
+    expect(restore(puzzle, { used: wrong.slice(0, 6), status: "playing" }).status).toBe("lost");
+    expect(restore(puzzle, { used: ["atlantis", wrong[0]!], status: "playing" }).used).toEqual([wrong[0]]);
   });
 });
 

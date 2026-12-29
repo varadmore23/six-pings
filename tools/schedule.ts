@@ -44,26 +44,36 @@ export function nextMonday(published: Used[], today: string): string {
   return starts.reduce((a, b) => (a > b ? a : b));
 }
 
-/** Whole weeks to add so that 30 days are ready. Throws, adding nothing, if any week cannot be filled. */
-export function planAhead(pool: Puzzle[], published: Used[], today: string, repeatDays: number): DailyPuzzle[] {
-  let monday = nextMonday(published, today);
-  const plan: DailyPuzzle[] = [];
-  while (addDays(monday, -1) < addDays(today, DAYS_READY)) {
-    plan.push(...planWeek(pool, monday, [...published, ...plan], repeatDays));
-    monday = addDays(monday, 7);
-  }
-  return plan;
+export interface Plan {
+  days: DailyPuzzle[];
+  /** Why the plan ends before 30 days are ready, or null when it does not. */
+  short: string | null;
 }
 
-/** Everything wrong with the published files. An empty list means they are safe to release. */
-export function problems(list: DailyPuzzle[], cities: City[], repeatDays: number, unfair = rejectReasons): string[] {
+/** Whole weeks to add so that 30 days are ready. Stops at the first week the pool cannot fill. */
+export function planAhead(pool: Puzzle[], published: Used[], today: string, repeatDays: number): Plan {
+  let monday = nextMonday(published, today);
+  const days: DailyPuzzle[] = [];
+  while (addDays(monday, -1) < addDays(today, DAYS_READY)) {
+    try {
+      days.push(...planWeek(pool, monday, [...published, ...days], repeatDays));
+    } catch (e) {
+      return { days, short: (e as Error).message };
+    }
+    monday = addDays(monday, 7);
+  }
+  return { days, short: null };
+}
+
+/** Everything wrong with the published files. An empty list means they are safe to release. Days missed before today are past mending. */
+export function problems(list: DailyPuzzle[], cities: City[], repeatDays: number, today: string, unfair = rejectReasons): string[] {
   const found: string[] = [];
   const known = new Set(cities.map((c) => c.id));
   const days = [...list].sort((a, b) => a.date.localeCompare(b.date));
   days.forEach((p, i) => {
     const before = days[i - 1];
     if (before) {
-      for (let d = addDays(before.date, 1); d < p.date; d = addDays(d, 1)) found.push(`${d}: missing`);
+      for (let d = addDays(before.date, 1); d < p.date; d = addDays(d, 1)) if (d >= today) found.push(`${d}: missing`);
       if (before.date === p.date) found.push(`${p.date}: published twice`);
     }
     if (p.number !== puzzleNumber(p.date)) found.push(`${p.date}: number is ${p.number}, should be ${puzzleNumber(p.date)}`);
