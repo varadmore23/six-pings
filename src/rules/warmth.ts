@@ -14,7 +14,7 @@ const BY_SQUARE: Record<string, Omit<Warmth, "square">> = {
   "🟨": { heat: "lukewarm", word: "Lukewarm" },
   "🟧": { heat: "hot", word: "Hot" },
   "🟥": { heat: "burning", word: "Burning" },
-  "🟩": { heat: "found", word: "Found it!" },
+  "🟩": { heat: "found", word: "Found it" },
 };
 
 export function warmth(ms: number, found: boolean): Warmth {

@@ -1,5 +1,4 @@
-import "@fontsource/lilita-one/latin-400.css";
-import "@fontsource-variable/nunito/wght.css";
+import "@fontsource-variable/national-park/wght.css";
 import "./style.css";
 import { startApp } from "./app.ts";
 

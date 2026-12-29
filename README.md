@@ -2,9 +2,9 @@
 
 A server is hidden somewhere on Earth. Find it with six real pings and the speed of light.
 
-Pick a city and see how long a ping from there took. Light in a cable covers about 100 km and back per millisecond, so
-anywhere further is ruled out and goes dark. Pink marks where the server probably is. Ping the city closest to the
-server to win. Everyone gets the same puzzle each day.
+You work an old telephone exchange. Pull up a cord, plug it into a city and see how long a ping from there took. Light
+in a cable covers about 100 km and back per millisecond, so lamps further away go dead. The brightest lamps are where
+the server probably is. Plug into the city closest to it to win. Everyone gets the same puzzle each day.
 
 ## Run it
 
@@ -47,5 +47,5 @@ npm run test:browser
 ## Credits
 
 Measurements by [Globalping](https://globalping.io) against [RIPE Atlas](https://atlas.ripe.net) anchors. Map from
-[Natural Earth](https://www.naturalearthdata.com). Set in Lilita One and Nunito.
+[Natural Earth](https://www.naturalearthdata.com). Set in National Park.
 Sounds are made in the browser.

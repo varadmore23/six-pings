@@ -1,0 +1,111 @@
+import { describe, expect, test } from "vitest";
+import { chance, glow } from "../src/map/glow.ts";
+import { HEIGHT, WIDTH, place, unplace, viewOf } from "../src/map/plane.ts";
+import { flightMs, nearestCity, placeLabels } from "../src/map/pick.ts";
+import { needle } from "../src/gauge.ts";
+import { hardKm, isRuledOut } from "../src/rules/geo.ts";
+import { rankFor, warmth } from "../src/rules/warmth.ts";
+import { band } from "../src/rules/share.ts";
+import cities from "../src/data/cities.json" with { type: "json" };
+
+const city = (id: string) => cities.find((c) => c.id === id)!;
+const at = (lat: number, lon: number) => ({ lat, lon });
+
+describe("lamps", () => {
+  test("go dead exactly where the server cannot be", () => {
+    const used = [{ city: city("lima-pe"), ms: 38 }, { city: city("fortaleza-br"), ms: 102 }];
+    for (const c of cities) expect(chance(c, used) === 0).toBe(isRuledOut(c, used));
+  });
+  test("are brightest about 48 km away for each millisecond", () => {
+    const used = [{ city: { ...city("lima-pe"), ...at(0, 0) }, ms: 100 }];
+    const here = (km: number) => chance(at(0, km / 111.195), used);
+    expect(here(4800)).toBeGreaterThan(here(3000));
+    expect(here(4800)).toBeGreaterThan(here(7500));
+    expect(here(9900)).toBeGreaterThan(0);
+  });
+  test("work across the date line", () => {
+    const used = [{ city: { ...city("lima-pe"), ...at(-18, 178) }, ms: 10 }];
+    expect(chance(at(-18, -177), used)).toBeGreaterThan(0);
+    expect(chance(at(-18, 160), used)).toBe(0);
+  });
+  test("next to a very fast city stay lit, however short the ping", () => {
+    const used = [{ city: city("santiago-cl"), ms: 0.4 }];
+    expect(glow([city("santiago-cl"), city("lima-pe")], used)).toEqual([1, 0]);
+  });
+  test("share one scale: the best lamp is full on, and all are even before the first ping", () => {
+    expect(new Set(glow(cities, [])).size).toBe(1);
+    const g = glow(cities, [{ city: city("lima-pe"), ms: 38 }]);
+    expect(Math.max(...g)).toBe(1);
+    expect(Math.min(...g)).toBe(0);
+  });
+});
+
+describe("the board", () => {
+  test("holds every city, and a place found again from its spot", () => {
+    for (const c of cities) {
+      const [x, y] = place(c);
+      expect(x > 0 && x < WIDTH && y > 0 && y < HEIGHT).toBe(true);
+      const back = unplace([x, y])!;
+      expect(back.lat).toBeCloseTo(c.lat, 3);
+      expect(back.lon).toBeCloseTo(c.lon, 3);
+    }
+  });
+  test("is seen closer when fewer cities are left, but never too close", () => {
+    const screen = { w: 390, h: 470 };
+    const near = viewOf([city("lima-pe"), city("santiago-cl")], screen);
+    const wide = viewOf([city("lima-pe"), city("tokyo-jp")], screen);
+    expect(near.zoom).toBeGreaterThan(wide.zoom);
+    expect(viewOf([city("lima-pe")], screen).zoom).toBeLessThanOrEqual(5);
+    for (const id of ["lima-pe", "santiago-cl"]) {
+      const [x, y] = place(city(id));
+      expect(Math.abs(x - near.x) * near.zoom).toBeLessThan(screen.w / 2);
+      expect(Math.abs(y - near.y) * near.zoom).toBeLessThan(screen.h / 2);
+    }
+  });
+});
+
+describe("a tap", () => {
+  const dots = [{ id: "a", x: 13, y: 10 }, { id: "b", x: 16, y: 10 }];
+  test("chooses the nearest socket", () => {
+    expect(nearestCity([10, 10], dots, 24)).toBe("a");
+    expect(nearestCity([15, 10], dots, 24)).toBe("b");
+  });
+  test("far from every socket chooses nothing", () => expect(nearestCity([90, 90], dots, 24)).toBeNull());
+});
+
+test("names never overlap, and the important one wins", () => {
+  const box = (id: string, x: number, rank: number) => ({ id, x, y: 0, w: 60, h: 16, rank });
+  expect(placeLabels([box("neighbour", 10, 1), box("answer", 0, 3), box("far", 200, 0)])).toEqual(["answer", "far"]);
+});
+
+test("slower pings take longer to land, within limits", () => {
+  expect(flightMs(20)).toBeLessThan(flightMs(200));
+  expect(flightMs(5000)).toBeLessThanOrEqual(1600);
+});
+
+describe("the needle", () => {
+  test("starts at burning and only falls", () => {
+    const steps = [0, 5, 15, 40, 50, 100, 120, 250, 300, 900].map(needle);
+    expect(steps[0]).toBe(1);
+    expect(steps).toEqual([...steps].sort((a, b) => b - a));
+    expect(steps.at(-1)).toBe(0);
+  });
+  test("points into the zone whose word is shown", () => {
+    const zone = { burning: [0.75, 1], hot: [0.5, 0.75], lukewarm: [0.25, 0.5], freezing: [0, 0.25] } as Record<string, number[]>;
+    for (let ms = 0; ms < 400; ms++) {
+      const [low, high] = zone[warmth(ms, false).heat]! as [number, number];
+      expect(needle(ms)).toBeGreaterThanOrEqual(low);
+      expect(needle(ms)).toBeLessThanOrEqual(high);
+    }
+  });
+});
+
+describe("hot and cold", () => {
+  test("words match the share colours", () => {
+    expect([200, 80, 30, 6].map((ms) => warmth(ms, false).word)).toEqual(["Freezing", "Lukewarm", "Hot", "Burning"]);
+    expect(warmth(3, true).word).toBe("Found it");
+    for (const ms of [200, 119.5, 80, 49.6, 30, 6]) expect(warmth(ms, false).square).toBe(band(ms, false));
+  });
+  test("every number of pings has its own rank", () => expect(new Set([1, 2, 3, 4, 5, 6].map(rankFor)).size).toBe(6));
+  test("a hard limit is never less than the likely distance", () => expect(hardKm(100)).toBeGreaterThan(4800));
+});

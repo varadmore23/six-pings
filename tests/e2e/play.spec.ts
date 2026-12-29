@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { geoOrthographic } from "d3-geo";
 import cities from "../../src/data/cities.json" with { type: "json" };
+import { place } from "../../src/map/plane.ts";
 import { encode } from "../../src/rules/codec.ts";
 import type { Puzzle } from "../../src/rules/types.ts";
 
@@ -30,15 +30,21 @@ async function ping(page: Page, city: string) {
   await picker(page).selectOption(await option.getAttribute("value"));
   await pingButton(page).click();
 }
-/** Where a city is on screen, worked out from the way the globe says it is turned. */
+const board = (page: Page) => page.locator("canvas.board");
+/** Where a city's socket is on screen, worked out from the way the board says it is placed. */
 async function spot(page: Page, id: string) {
-  const canvas = page.locator("canvas.globe");
-  await expect(canvas).toHaveAttribute("data-view", /,/);
-  const [lon, lat, scale] = (await canvas.getAttribute("data-view"))!.split(",").map(Number) as [number, number, number];
-  const box = (await canvas.boundingBox())!;
-  const c = cities.find((x) => x.id === id)!;
-  const [x, y] = geoOrthographic().rotate([-lon, -lat]).scale(scale).translate([box.width / 2, box.height / 2])([c.lon, c.lat])!;
-  return { x: box.x + x, y: box.y + y };
+  await expect(board(page)).toHaveAttribute("data-view", /,/);
+  const [zoom, left, top] = (await board(page).getAttribute("data-view"))!.split(",").map(Number) as [number, number, number];
+  const box = (await board(page).boundingBox())!;
+  const [x, y] = place(cities.find((c) => c.id === id)!);
+  return { x: box.x + left + x * zoom, y: box.y + top + y * zoom };
+}
+/** Pulls the first spare plug up to a point. A mouse holds it by the sleeve, 35 px below the tip. */
+async function pull(page: Page, to: { x: number; y: number }) {
+  const hole = (await page.locator(".spare .hole").first().boundingBox())!;
+  await page.mouse.move(hole.x + hole.width / 2, hole.y + hole.height - 20);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y + 35, { steps: 6 });
 }
 async function copied(page: Page) {
   await page.evaluate(() => {
@@ -58,7 +64,7 @@ test("a full win, with share text", async ({ page }) => {
   await ping(page, "Fortaleza");
   await expect(rows(page).first()).toContainText("102 ms");
   await expect(rows(page).first()).toContainText("within 10,200 km, probably about 4,900 km");
-  await expect(page.getByText(/^Lukewarm\. .*cities out, \d+ left\.$/)).toBeVisible();
+  await expect(page.getByText(/^Lukewarm\. .*cities out, \d+ left\./)).toBeVisible();
   for (const c of ["Sao Paulo", "Buenos Aires", "Santiago"]) await ping(page, c);
   await expect(page.getByRole("heading", { name: "Found it in 4" })).toBeVisible();
   await expect(page.getByText(/NIC Chile/)).toBeVisible();
@@ -70,7 +76,7 @@ test("a full win, with share text", async ({ page }) => {
 test("a full loss shows the answer", async ({ page }) => {
   await open(page);
   for (const c of MISSES) await ping(page, c);
-  await expect(page.getByRole("heading", { name: "So close! It was Santiago" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "It was Santiago" })).toBeVisible();
   await expect(pingButton(page)).toHaveCount(0);
   expect(await copied(page)).toBe("Six Pings #1  X/6\n🟨🟨🟧🟧🟨🟧");
 });
@@ -83,18 +89,18 @@ test("can be won with the keyboard alone", async ({ page }) => {
   await page.keyboard.type("Santiago");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { name: "Unbelievable! Found it in 1" })).toBeFocused();
+  await expect(page.getByRole("heading", { name: "Found it in 1" })).toBeFocused();
 });
 
-test("tapping the map chooses a city and spends nothing until confirmed", async ({ page }) => {
+test("tapping a socket chooses a city and spends nothing until confirmed", async ({ page }) => {
   await open(page);
-  const { x, y } = await spot(page, "lima-pe");
+  const { x, y } = await spot(page, "fortaleza-br");
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x + 3, y + 2); // hands wobble
   await page.mouse.up();
-  await expect(pingButton(page)).toHaveText("Ping from Lima");
-  await expect(picker(page)).toHaveValue("lima-pe");
+  await expect(pingButton(page)).toHaveAccessibleName("Ping from Fortaleza");
+  await expect(picker(page)).toHaveValue("fortaleza-br");
   await expect(rows(page)).toHaveCount(0);
   await pingButton(page).click();
   await expect(rows(page)).toHaveCount(1);
@@ -127,6 +133,7 @@ test("a reload mid-game keeps the pings", async ({ page }) => {
 test("a missing puzzle says so and offers practice", async ({ page }) => {
   await open(page, { missing: true });
   await expect(page.getByRole("heading", { name: "Today's puzzle is late" })).toBeVisible();
+  await expect(page.locator(".hole")).toHaveCount(0);
   await page.getByRole("button", { name: "Play the practice game" }).click();
   await expect(pingButton(page)).toHaveText("Ping from Fortaleza");
 });
@@ -180,22 +187,62 @@ test("practice can be skipped", async ({ page }) => {
   await expect(page.getByText("No. 1")).toBeVisible();
 });
 
-test("nothing spills sideways", async ({ page }) => {
+test("nothing spills sideways, and the result page ends with its last line", async ({ page }) => {
   await open(page);
+  const spill = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   await ping(page, "Fortaleza");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  expect(await spill()).toBeLessThanOrEqual(0);
+  for (const c of MISSES.slice(1)) await ping(page, c);
+  await expect(page.getByRole("heading", { name: "It was Santiago" })).toBeInViewport({ ratio: 1 });
+  expect(await spill()).toBeLessThanOrEqual(0);
+  const below = await page.evaluate(() => Math.max(innerHeight, document.documentElement.scrollHeight) - (document.querySelector("footer")!.getBoundingClientRect().bottom + scrollY));
+  expect(below).toBeLessThan(2);
 });
 
-test("dragging turns the globe without choosing a city", async ({ page }) => {
-  await open(page);
-  const { x, y } = await spot(page, "lima-pe");
-  const before = await page.locator("canvas.globe").getAttribute("data-view");
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  await page.mouse.move(x + 80, y, { steps: 5 });
+test("pulling a cord to a city pings it", async ({ page }) => {
+  const errors = await open(page);
+  await pull(page, await spot(page, "johannesburg-za"));
+  await expect(rows(page)).toHaveCount(0);
   await page.mouse.up();
-  await expect(page.locator("canvas.globe")).not.toHaveAttribute("data-view", before!);
+  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page).first()).toContainText("Johannesburg");
+  expect(errors).toEqual([]);
+});
+
+test("letting a cord go over the sea spends nothing", async ({ page }) => {
+  await open(page);
+  const { x, y } = await spot(page, "johannesburg-za");
+  await pull(page, { x: x - 90, y: y - 20 });
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  await expect(rows(page)).toHaveCount(0);
+  await expect(page.locator(".spare")).toHaveCount(6);
+});
+
+test("dragging moves the board without choosing a city", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: "Zoom in" }).click();
+  const { x, y } = await spot(page, "johannesburg-za");
+  const before = await board(page).getAttribute("data-view");
+  const middle = (await page.locator(".frame").boundingBox())!;
+  const from = { x: Math.min(Math.max(x, middle.x + 100), middle.x + middle.width - 100), y: Math.min(y, middle.y + middle.height - 80) };
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x - 80, from.y - 10, { steps: 5 });
+  await page.mouse.up();
+  await expect(board(page)).not.toHaveAttribute("data-view", before!);
   await expect(picker(page)).toHaveValue("");
+});
+
+test("in practice only the blinking socket takes a plug", async ({ page }) => {
+  await open(page, { intro: true });
+  await pull(page, await spot(page, "buenos-aires-ar"));
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  await expect(rows(page)).toHaveCount(0);
+  await pull(page, await spot(page, "fortaleza-br"));
+  await page.mouse.up();
+  await expect(rows(page).first()).toContainText("89 ms");
 });
 
 test("a finished game left open past midnight redraws once, keeping what is on screen", async ({ page }) => {
@@ -237,6 +284,11 @@ test("sound plays on a ping, and can be switched off for good", async ({ page })
   await page.addInitScript(() => {
     (window as any).notes = 0;
     const make = AudioContext.prototype.createOscillator;
+    const click = AudioContext.prototype.createBufferSource;
+    AudioContext.prototype.createBufferSource = function () {
+      (window as any).notes++;
+      return click.call(this);
+    };
     AudioContext.prototype.createOscillator = function () {
       (window as any).notes++;
       return make.call(this);
@@ -264,9 +316,9 @@ test.describe("with motion", () => {
     await ping(page, "Fortaleza");
     await expect(page.getByRole("button", { name: "Pinging Fortaleza" })).toBeDisabled();
     await expect(rows(page)).toHaveCount(0);
-    await expect(page.locator(".reveal.counting")).toHaveText(/^\d+ ms$/);
+    await expect(page.locator(".gauge.live")).toHaveText(/\d+ ms$/);
     await expect(rows(page)).toHaveCount(1);
-    await expect(page.locator(".reveal.landed")).toContainText("Lukewarm");
+    await expect(page.locator(".gauge.landed")).toContainText("Lukewarm");
     expect(errors).toEqual([]);
   });
 
@@ -276,4 +328,19 @@ test.describe("with motion", () => {
     await page.reload();
     await expect(rows(page)).toHaveCount(1);
   });
+});
+
+test("a finger can pull a cord, with the plug showing above it", async ({ page, hasTouch }) => {
+  test.skip(!hasTouch, "needs a touch screen");
+  await open(page);
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: string, points: { x: number; y: number }[]) => cdp.send("Input.dispatchTouchEvent", { type: type as "touchStart", touchPoints: points });
+  const hole = (await page.locator(".spare .hole").first().boundingBox())!;
+  const to = await spot(page, "johannesburg-za");
+  await touch("touchStart", [{ x: hole.x + hole.width / 2, y: hole.y + hole.height - 20 }]);
+  for (let i = 1; i <= 5; i++) await touch("touchMove", [{ x: hole.x + ((to.x - hole.x) * i) / 5, y: hole.y + 50 + ((to.y + 80 - hole.y - 50) * i) / 5 }]);
+  await page.waitForTimeout(100);
+  await expect(rows(page)).toHaveCount(0);
+  await touch("touchEnd", []);
+  await expect(rows(page).first()).toContainText("Johannesburg");
 });

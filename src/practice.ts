@@ -19,21 +19,21 @@ export const practiceSteps = [
   {
     city: "fortaleza-br",
     title: "Find the hidden server",
-    text: "It is somewhere on this globe. Send a ping from Fortaleza and time the reply.",
+    text: "It is near one of these sockets. Pull up a cord and plug it into Fortaleza, or press the red key.",
   },
   {
     city: "sao-paulo-br",
     title: "89 ms is lukewarm",
-    text: "Not even light could get further than 9,000 km and back in that time, so the dark part is ruled out. Pink is probably about here.",
+    text: "Not even light gets further than 9,000 km and back in that time, so lamps beyond that are dead. Bright means probably about here.",
   },
   {
     city: "santiago-cl",
     title: "Faster means hotter",
-    text: "Go where the pinks overlap. Cables take detours, so pink is a hint and only the dark is certain.",
+    text: "Now try where it glows. Cables take detours, so bright lamps are only a hint. Dead lamps are certain.",
   },
 ] as const;
 
 export const practiceDone = {
   title: "You found it",
-  text: "Each day hides a new server. You get six pings and no hints. Ping the city closest to it to win.",
+  text: "Each day hides a new server. You get six cords and no hints. Plug into the city closest to it to win.",
 };
