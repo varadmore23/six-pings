@@ -4,7 +4,10 @@ A server is hidden somewhere on Earth. Find it with six real pings and the speed
 
 You work an old telephone exchange. Pull up a cord, plug it into a city and see how long a ping from there took. Light
 in a cable covers about 100 km and back per millisecond, so lamps further away go dead. The brightest lamps are where
-the server probably is. Plug into the city closest to it to win. Everyone gets the same puzzle each day.
+the server probably is. Plug into the city closest to it to win.
+
+Everyone gets the same puzzle each day. Players can put a name on the leaderboard, which ranks today, this week and the
+longest run of unlimited puzzles.
 
 ## Run it
 
@@ -13,22 +16,41 @@ npm install
 npm run dev
 ```
 
-There is no server, account or key. If today has no puzzle file, the page offers the practice game.
+This runs the game server beside the page and keeps scores in memory until you stop it. No key is needed.
+
+`npm run test-page -- page.html` builds the whole game into one file that needs no server. Its scores stay in the browser.
+
+## How the server works
+
+`server/api.ts` holds the answers. The page sends one city at a time and gets one time back, so the answer reaches the
+browser only with the last ping. A player is a random key made on their device; the server stores only its hash, a name
+if they chose one, and their games. There is no password or email, so clearing the browser loses the account, and a
+person can start again as somebody new. Someone set on cheating can use that to learn the answer first.
+
+| Command | What it does |
+|---|---|
+| `npm run database` | Makes the Postgres tables. Needs `DATABASE_URL` |
+| `npm run build:vercel` | Builds the page and its one function for Vercel |
+
+To host it on Vercel: connect the repository, add a Neon Postgres database, which sets `DATABASE_URL`, and run
+`npm run database` once. The puzzles are built into the function, so every new week of puzzles needs a new deployment.
+Check that the weekly job's push starts one. Keep the repository private, because `puzzles/` and `pool/` hold the answers.
 
 ## Make puzzles
 
-Each puzzle is a real measurement: one RIPE Atlas anchor pinged from 108 cities through Globalping.
+Each puzzle is a real measurement: one RIPE Atlas anchor pinged from 167 cities through Globalping.
 
 | Command | What it does |
 |---|---|
 | `npm run bake -- --count 20` | Measures 20 more cities into `pool/`, dropping unfair puzzles |
 | `npm run bake -- --ready` | Measures until the next 30 days can be filled |
+| `npm run judge` | Makes the pool again from everything measured, after a rule changes |
 | `npm run publish-puzzles` | Turns pool puzzles into dated files until 30 days are ready |
 | `npm run validate` | Checks every published puzzle against every rule |
 
-Measuring is limited to 250 tests an hour, about two puzzles. With a free Globalping token in `GLOBALPING_TOKEN` it is
-500. The commands wait for the limit by themselves, and a stopped run carries on where it left off. Every attempt and its
-result is listed in `pool/report.csv`.
+Measuring is limited to 250 tests an hour, a little over one puzzle. With a free Globalping token in `GLOBALPING_TOKEN` it
+is 500. The commands wait for the limit by themselves, and a stopped run carries on where it left off. Every attempt and its
+result is listed in `pool/report.csv`, and every full measurement is kept in `raw/`.
 
 If a weekly run is missed, the next one catches up.
 

@@ -150,3 +150,15 @@ Two looks were rejected: a chart that felt dull, and a cartoon globe that looked
 - Sounds are an exchange: plugs, relays, a bell that rings higher when hotter, a ringing telephone for a win and the busy tone for a loss. They are made in the browser, with no audio files. One key switches them off for good.
 - The result is a paper ticket with a stamped rank, streaks and a countdown.
 - With reduced motion set, everything lands at once and nothing moves.
+
+## Names, leaderboards and unlimited play (29 December 2026)
+
+These replace "no accounts" and "progress on this device" above.
+
+- **Map.** 167 cities at least 300 km apart. Of these, about 120 can hide a server. Cities whose measuring points are not where they claim to be are left out, and up to three such replies in one measurement count as silent.
+- **Likely distance.** Fitted to 1,164 real pings: about 57 km per millisecond at 50 ms, less for very quick and very slow ones. The fairness check now plays by the same lamps the player sees. A puzzle is fair when that player wins at least 40% of games.
+- **Server.** The answer stays on the server until the game ends. Each ping is one request, and sending it twice costs nothing, so a dropped connection never loses a cord.
+- **Daily.** A date can be opened while it is that date somewhere on Earth. A game begun in time can be finished later. Number 1 was Monday 28 December 2026.
+- **Players.** A random key on the device is the account. A name is optional, 2 to 16 characters, unique without regard to capitals, accents or spaces, and checked for slurs. A player can delete everything.
+- **Leaderboards.** Named players only. Today: fewest pings, then least total time. This week: 6 points for a win in one ping down to 1 for six, from Monday. Unlimited: longest run of wins. Everyone sees the top 50 and their own place.
+- **Unlimited.** Puzzles from the pool, none twice until all are played. An unfinished one has to be finished before the next, so a hard one cannot be skipped to save a run. It never touches the daily record, and leaves out the daily puzzles of the coming week once the pool is large enough.
