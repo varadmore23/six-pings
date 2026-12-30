@@ -12,6 +12,7 @@ export function memoryStore(saved?: Saved, onChange: (s: Saved) => void = () => 
   const names = new Map(saved?.names);
   const rounds = new Map(saved?.rounds);
   const days = new Map(saved?.days);
+  const counts = new Map<string, { n: number; until: number }>();
   const mine = (player: string) => rounds.get(player) ?? [];
   const copy = <T>(x: T): T => structuredClone(x);
   const changed = () => onChange({ names: [...names], rounds: [...rounds], days: [...days] });
@@ -55,6 +56,12 @@ export function memoryStore(saved?: Saved, onChange: (s: Saved) => void = () => 
       changed();
     },
     dayAnswers: async (from, to) => [...days].filter(([d]) => d >= from && d <= to).map(([, p]) => p.answer),
+    async tally(key, until, now) {
+      for (const [k, c] of counts) if (c.until <= now.getTime()) counts.delete(k);
+      const n = (counts.get(key)?.n ?? 0) + 1;
+      counts.set(key, { n, until: until.getTime() });
+      return n;
+    },
     async board(ask, limit, player) {
       const rows: Row[] = [];
       for (const [p, { name }] of names) {

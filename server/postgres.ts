@@ -56,6 +56,11 @@ export function postgresStore(query: Query): Store {
       await query("insert into days (day, answer, puzzle) values ($1, $2, $3::jsonb) on conflict do nothing", [puzzle.date, puzzle.answer, JSON.stringify(puzzle)]);
     },
     dayAnswers: async (from, to) => (await query("select answer from days where day between $1 and $2", [from, to])).map((r) => r.answer as string),
+    tally: async (key, until, now) =>
+      (await query(
+        `with ended as (delete from counts where until <= $3)
+         insert into counts (key, n, until) values ($1, 1, $2) on conflict (key) do update set n = counts.n + 1 returning n`,
+        [key, until.toISOString(), now.toISOString()]))[0]!.n as number,
     async board(ask, limit, player) {
       const range = ask.board === "day" ? [ask.day] : ask.board === "week" ? [ask.from, ask.to] : [];
       const rows = await query(

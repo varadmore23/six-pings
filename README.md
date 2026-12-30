@@ -33,8 +33,9 @@ browser only with the last ping. A player is a random key made on their device; 
 if they chose one, and their games. There is no password or email, so clearing the browser loses the account, and a
 person can start again as somebody new. Someone set on cheating can use that to learn the answer first.
 
-One connection gets 200 requests a minute, 1,500 changes an hour and 20 name changes an hour (`server/limits.ts`). The
-counts are kept in memory, so no address is stored and they start again with every new copy of the server. Add a
+One connection gets 1,500 changes and 20 name changes an hour (`server/limits.ts`). These are counted in the database under a
+hash of the address, which is cleared when the hour is over. Each copy of the server also refuses more than 200 requests a
+minute, but a busy host starts many copies, so that alone does not stop a flood. Add a
 rate limit in the Vercel project's firewall as well (paths starting with `/api/`, 300 requests a minute for each IP
 address), so that a flood is stopped before the server has to wake up.
 

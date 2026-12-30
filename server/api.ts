@@ -1,6 +1,7 @@
 import { FIRST_DAY, addDays, daysBetween } from "../src/rules/day.ts";
 import { MAX_PINGS, play } from "../src/rules/game.ts";
 import type { DailyPuzzle, Difficulty, Game, Puzzle } from "../src/rules/types.ts";
+import { hash } from "./hash.ts";
 import { fold, tidyName } from "./names.ts";
 import type { Ask, Shot, Store, StoredRound } from "./store.ts";
 
@@ -61,11 +62,6 @@ class Refusal extends Error {
 }
 
 const isDay = (text: string): boolean => DAY.test(text) && !Number.isNaN(Date.parse(text)) && new Date(text).toISOString().startsWith(text);
-
-async function hash(text: string): Promise<string> {
-  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-}
 
 async function field(req: Request, name: string): Promise<string> {
   const text = await req.text();

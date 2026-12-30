@@ -13,7 +13,7 @@ export const stores: [string, () => Promise<Store>][] = [
   ["postgres", async () => {
     // Starting Postgres is slow, so the tests of one file share it.
     const db = await (shared ??= PGlite.create().then(async (d) => (await d.exec(schema), d)));
-    await db.exec("truncate players, rounds, days");
+    await db.exec("truncate players, rounds, days, counts");
     return postgresStore(async (text, params) => (await db.query(text, params)).rows as Record<string, unknown>[]);
   }],
 ];

@@ -1,17 +1,21 @@
 // How much one connection may ask for. The firewall in front stops floods. This also stops slow abuse, such as
-// collecting names or filling the database. The counts live in memory: no address is ever stored.
+// collecting names or filling the database. No address is ever stored, only a hash of it, and that for an hour at most.
+import type { Store } from "./store.ts";
+import { hash } from "./hash.ts";
 
 interface Rule {
   counts(method: string, path: string): boolean;
   most: number;
   ms: number;
+  /** Counted by all copies of the server together. The others are counted by each copy on its own. */
+  shared: boolean;
 }
 const MINUTE = 60_000;
 /** Generous enough for a school or an office behind one address. */
 const RULES: Rule[] = [
-  { counts: () => true, most: 200, ms: MINUTE },
-  { counts: (method) => method !== "GET", most: 1500, ms: 60 * MINUTE },
-  { counts: (method, path) => method === "PUT" && path.endsWith("/me"), most: 20, ms: 60 * MINUTE },
+  { counts: () => true, most: 200, ms: MINUTE, shared: false },
+  { counts: (method) => method !== "GET", most: 1500, ms: 60 * MINUTE, shared: true },
+  { counts: (method, path) => method === "PUT" && path.endsWith("/me"), most: 20, ms: 60 * MINUTE, shared: true },
 ];
 const MANY = 20_000;
 
@@ -27,27 +31,40 @@ function callerOf(req: Request): string {
   return all.slice(0, 4).join(":");
 }
 
-export function limited(api: (req: Request) => Promise<Response>, now: () => Date): (req: Request) => Promise<Response> {
+interface LimitDeps {
+  store: Pick<Store, "tally">;
+  /** Mixed into the hash of an address, so that nobody can work the address out from it. */
+  secret: string;
+  now(): Date;
+}
+
+export function limited(api: (req: Request) => Promise<Response>, { store, secret, now }: LimitDeps): (req: Request) => Promise<Response> {
   const seen = new Map<string, { n: number; until: number }>();
   return async (req) => {
-    const at = now().getTime();
+    const at = now();
     const caller = callerOf(req);
     const path = new URL(req.url).pathname;
-    if (seen.size > MANY) for (const [k, c] of seen) if (c.until <= at) seen.delete(k);
+    if (seen.size > MANY) for (const [k, c] of seen) if (c.until <= at.getTime()) seen.delete(k);
     const mine = RULES.flatMap((rule, i) => {
       if (!rule.counts(req.method, path)) return [];
-      const key = `${i} ${caller}`;
-      let count = seen.get(key);
-      if (!count || count.until <= at) seen.set(key, (count = { n: 0, until: at + rule.ms }));
-      return [{ count, most: rule.most }];
+      const until = (Math.floor(at.getTime() / rule.ms) + 1) * rule.ms;
+      const key = `${i} ${until} ${caller}`;
+      const count = seen.get(key) ?? { n: 0, until };
+      seen.set(key, count);
+      return [{ rule, key, count }];
     });
-    const full = mine.filter(({ count, most }) => count.n >= most).map(({ count }) => count.until);
-    if (full.length) {
-      const wait = Math.ceil((Math.max(...full) - at) / 1000);
-      return Response.json({ error: "too-fast" }, { status: 429, headers: { "cache-control": "no-store", "retry-after": String(wait) } });
-    }
+    const refuse = (until: number) =>
+      Response.json({ error: "too-fast" }, { status: 429, headers: { "cache-control": "no-store", "retry-after": String(Math.ceil((until - at.getTime()) / 1000)) } });
+    const full = () => mine.filter(({ rule, count }) => count.n > rule.most).map(({ count }) => count.until);
+
     for (const { count } of mine) count.n++;
-    const left = mine[0]!.most - mine[0]!.count.n;
+    if (full().length) return refuse(Math.max(...full()));
+    // This copy of the server has seen no flood. Others may have, so what matters for longer is counted in the store.
+    await Promise.all(mine.filter(({ rule }) => rule.shared).map(async ({ key, count }) => {
+      count.n = Math.max(count.n, await store.tally(await hash(secret + key), new Date(count.until), at));
+    })).catch(console.error); // The game needs the same store, and says so itself when it is down.
+    if (full().length) return refuse(Math.max(...full()));
+    const left = Math.min(...mine.map(({ rule, count }) => rule.most - count.n));
     const res = await api(req);
     res.headers.set("ratelimit-remaining", String(left));
     return res;

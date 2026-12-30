@@ -54,6 +54,8 @@ export interface Store {
   keepDay(puzzle: DailyPuzzle): Promise<void>;
   /** Answers of the kept days between two dates, both included. */
   dayAnswers(from: string, to: string): Promise<string[]>;
+  /** Adds one to a count that ends at `until`, and gives the new total. Clears the counts that have ended by `now`. */
+  tally(key: string, until: Date, now: Date): Promise<number>;
   /** Named players only: the best `limit` rows, and the asking player's own row. */
   board(ask: Ask, limit: number, player: string | null): Promise<Row[]>;
 }

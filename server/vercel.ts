@@ -15,10 +15,11 @@ const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is not set");
 const sql = neon(url);
 const now = () => new Date();
+const store = postgresStore((text, params) => sql.query(text, params));
 const api = limited(createApi({
-  ...source(postgresStore((text, params) => sql.query(text, params)), Object.values(published).map(decode), cities, Object.values(raw)),
+  ...source(store, Object.values(published).map(decode), cities, Object.values(raw)),
   now,
-}), now);
+}), { store, secret: url, now });
 
 export default toNode((req) => {
   // The route in tools/vercel.ts hands over the original path as a parameter.

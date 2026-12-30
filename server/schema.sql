@@ -24,6 +24,14 @@ create index if not exists rounds_by_day on rounds (day) where status = 'won';
 create index if not exists rounds_by_run on rounds (run desc) where day is null;
 create unique index if not exists one_open_round on rounds (player) where day is null and status = 'playing';
 
+-- How often one connection has asked for changes lately. The key holds a hash, never an address.
+create table if not exists counts (
+  key text primary key,
+  n int not null,
+  until timestamptz not null
+);
+create index if not exists counts_by_until on counts (until);
+
 -- Invented daily puzzles, kept from the first visit on so that nobody gets a different one.
 create table if not exists days (
   day text primary key,
