@@ -22,7 +22,7 @@ export interface Exchange {
 export function createExchange(key: string, doFetch: typeof fetch = (...a) => fetch(...a)): Exchange {
   async function once<T>(method: string, path: string, body?: unknown): Promise<T> {
     let res: Response;
-    let data: T & { error?: string };
+    let data: (T & { error?: string }) | null = null;
     try {
       res = await doFetch(`api/${path}`, {
         method,
@@ -30,11 +30,13 @@ export function createExchange(key: string, doFetch: typeof fetch = (...a) => fe
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: AbortSignal.timeout(WAIT_MS),
       });
-      data = await res.json();
+      // The firewall in front of the game refuses in its own words.
+      if (res.status !== 429) data = await res.json();
     } catch {
       throw new ExchangeError("offline");
     }
-    if (!res.ok) throw new ExchangeError(data.error ?? "offline");
+    if (res.status === 429) throw new ExchangeError("too-fast");
+    if (!res.ok || !data) throw new ExchangeError(data?.error ?? "offline");
     return data;
   }
   /** Every request can be repeated safely, so a dropped connection gets a second try. */

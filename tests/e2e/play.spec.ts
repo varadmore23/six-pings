@@ -12,7 +12,7 @@ const MISSES = ["Fortaleza", "Sao Paulo", "Buenos Aires", "Lima", "La Paz", "Cor
 /** The real game server, with its own memory and clock, answering the page's requests. */
 async function serve(page: Page, o: { missing?: boolean; time?: string } = {}) {
   const clock = { now: new Date(o.time ?? "2027-01-04T10:00:00+13:00") };
-  const state = { offline: false, slow: null as Promise<void> | null };
+  const state = { offline: false, busy: false, slow: null as Promise<void> | null };
   const api = createApi({
     store: memoryStore(),
     daily: (date) => (o.missing ? null : { ...santiago, date, number: date === "2027-01-04" ? 1 : 2 }),
@@ -25,6 +25,7 @@ async function serve(page: Page, o: { missing?: boolean; time?: string } = {}) {
   await page.route("**/api/**", async (r) => {
     await state.slow;
     if (state.offline) return r.abort();
+    if (state.busy) return r.fulfill({ status: 429, contentType: "application/json", body: '{"error":"too-fast"}' });
     const req = r.request();
     const res = await api(new Request(req.url(), { method: req.method(), headers: await req.allHeaders(), body: req.postData() ?? undefined }));
     await r.fulfill({ status: res.status, contentType: "application/json", body: await res.text() });
@@ -425,6 +426,20 @@ test("a ping lost on the way costs nothing and can be sent again", async ({ page
   await expect(pingButton(page)).toHaveAccessibleName("Ping from Fortaleza");
   state.offline = false;
   await pingButton(page).click();
+  await expect(rows(page)).toHaveCount(1);
+});
+
+test("a player who is told to slow down keeps the game and can go on", async ({ page }) => {
+  const { state } = await open(page);
+  await ping(page, "Lima");
+  state.busy = true;
+  await ping(page, "Fortaleza");
+  await expect(page.getByText(/Too many calls from your connection/)).toBeVisible();
+  await expect(rows(page)).toHaveCount(1);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Too many calls" })).toBeVisible();
+  state.busy = false;
+  await page.getByRole("button", { name: "Try again" }).click();
   await expect(rows(page)).toHaveCount(1);
 });
 

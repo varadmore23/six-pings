@@ -53,7 +53,8 @@ interface Session {
   /** The city a ping is on its way from. */
   flying: City | null;
   /** The last ping did not get through. */
-  dropped: boolean;
+  /** Why the last ping did not go through. */
+  dropped: false | "offline" | "too-fast";
 }
 
 /** What one ping changes. */
@@ -273,6 +274,7 @@ export async function startApp(root: HTMLElement, storage: Storage | null, doFet
   function showLate(kind: "daily" | "free", trouble: string): void {
     const [title, text] =
       trouble === "offline" ? ["The exchange did not answer", "Your connection may have dropped. Try again in a moment."]
+      : trouble === "too-fast" ? ["Too many calls", "Your connection has sent a lot of them. Wait a minute, then try again."]
       : trouble === "not-open" ? ["That day is not open", "Check the date on this device, then try again."]
       : kind === "daily" ? ["Today's puzzle is late", "It has not been published yet. Try again in a while."]
       : ["No puzzles to play", "None have been published yet. Try again in a while."];
@@ -315,12 +317,13 @@ export async function startApp(root: HTMLElement, storage: Storage | null, doFet
     } catch (e) {
       if (session !== s) return;
       s.flying = null;
-      if (e instanceof ExchangeError && e.message !== "offline") {
+      const busy = e instanceof ExchangeError && e.message === "too-fast";
+      if (e instanceof ExchangeError && e.message !== "offline" && !busy) {
         // This game went on somewhere else, such as in another tab. Show it as it is now.
         void (s.kind === "daily" ? startToday() : startFree());
         return;
       }
-      s.dropped = true;
+      s.dropped = busy ? "too-fast" : "offline";
       render();
       return;
     }
@@ -428,7 +431,9 @@ export async function startApp(root: HTMLElement, storage: Storage | null, doFet
     const { used } = s;
     const last = used.at(-1);
     const left = stillIn(s, used);
-    const say = s.dropped
+    const say = s.dropped === "too-fast"
+      ? h("p", { class: "say", role: "status" }, h("strong", {}, "The exchange is holding you."), " Too many calls from your connection. Wait a minute, then try the same city again. It has not cost a ping.")
+      : s.dropped
       ? h("p", { class: "say", role: "status" }, h("strong", {}, "The line dropped."), " Try the same city again. It will not cost a second ping.")
       : !last
       ? h("p", { class: "say" }, "A server is hidden near one of these sockets. Pull up a cord and plug into a city. Reach the closest city within six pings to win.")

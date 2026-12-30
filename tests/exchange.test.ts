@@ -24,4 +24,12 @@ describe("talking to the server", () => {
     await expect(failing(() => new Response("<html>", { status: 502 }))).rejects.toThrow("offline");
     await expect(failing(() => new Response("<html>"))).rejects.toThrow("offline");
   });
+  test("does not ask again when told to slow down, whether by the game or by the firewall in front of it", async () => {
+    for (const body of ['{"error":"too-fast"}', "<html>"]) {
+      let n = 0;
+      const x = createExchange("k", (async () => (n++, new Response(body, { status: 429 }))) as typeof fetch);
+      await expect(x.next()).rejects.toThrow("too-fast");
+      expect(n).toBe(1);
+    }
+  });
 });

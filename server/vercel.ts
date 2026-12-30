@@ -3,6 +3,7 @@ import { neon } from "@neondatabase/serverless";
 import cities from "../src/data/cities.json";
 import { decode } from "../src/rules/codec.ts";
 import { createApi } from "./api.ts";
+import { limited } from "./limits.ts";
 import { toNode } from "./node.ts";
 import { postgresStore } from "./postgres.ts";
 import { source, type Raw } from "./puzzles.ts";
@@ -14,10 +15,10 @@ const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is not set");
 const sql = neon(url);
 const now = () => new Date();
-const api = createApi({
+const api = limited(createApi({
   ...source(postgresStore((text, params) => sql.query(text, params)), Object.values(published).map(decode), cities, Object.values(raw)),
   now,
-});
+}), now);
 
 export default toNode((req) => {
   // The route in tools/vercel.ts hands over the original path as a parameter.

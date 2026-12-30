@@ -26,6 +26,7 @@ const TABS: Record<BoardKind, { tab: string; rule: string; empty: string; score(
 const NAME_TROUBLE: Record<string, string> = {
   "name-taken": "That name is already taken. Try another.",
   "name-refused": "Use 2 to 16 letters, numbers or spaces, with at least one letter. Rude names are refused.",
+  "too-fast": "Too many calls from your connection. Wait a while, then try again.",
 };
 const NO_ANSWER = "The leaderboard did not answer.";
 
