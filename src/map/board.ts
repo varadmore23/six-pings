@@ -5,6 +5,7 @@ import { warmth, type Heat } from "../rules/warmth.ts";
 import type { Player } from "../sound.ts";
 import { flightMs, nearestCity, placeLabels, type LabelBox } from "./pick.ts";
 import { between, place, radiusOf, tidy, unplace, viewOf, type Eye, type View } from "./sphere.ts";
+import { drawRing, drawStud, drawWell } from "./fittings.ts";
 import { surface } from "./surface.ts";
 
 export interface BoardState {
@@ -158,13 +159,8 @@ export function createBoard(o: BoardOptions): Board {
     ctx.beginPath();
     ctx.rect(rect.x, rect.y, rect.w, rect.h);
     ctx.clip();
-    // The recess the globe hangs in.
-    const well = ctx.createRadialGradient(at.x, at.y, radiusOf(rect) * 0.8, at.x, at.y, Math.max(rect.w, rect.h) * 0.62);
-    well.addColorStop(0, "#1d4840");
-    well.addColorStop(1, "#0d2622");
-    ctx.fillStyle = well;
-    ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
-    drawRing(at);
+    drawWell(ctx, rect, at);
+    if (at.r < Math.hypot(rect.w, rect.h) / 2) drawRing(ctx, at);
 
     const { used, part, even } = shown;
     const open = cities.filter((c) => !state.disabled.includes(c.id));
@@ -184,34 +180,6 @@ export function createBoard(o: BoardOptions): Board {
     ctx.fillStyle = shade;
     ctx.fillRect(rect.x, rect.y, rect.w, 14);
     ctx.restore();
-  }
-
-  /** The brass ring that carries the globe, marked every ten degrees. */
-  function drawRing({ x, y, r }: Eye): void {
-    if (r > Math.hypot(rect.w, rect.h) / 2) return;
-    const brass = ctx.createLinearGradient(x - r, y - r, x + r, y + r);
-    brass.addColorStop(0, "#f7dc97");
-    brass.addColorStop(0.45, "#b98a35");
-    brass.addColorStop(1, "#6f4d17");
-    const round = (at: number, w: number, style: string | CanvasGradient) => {
-      ctx.beginPath();
-      ctx.arc(x, y, at, 0, 7);
-      ctx.lineWidth = w;
-      ctx.strokeStyle = style;
-      ctx.stroke();
-    };
-    round(r + 7, 13, "#081a17");
-    round(r + 8, 7, brass);
-    ctx.beginPath();
-    for (let a = 0; a < 360; a += 10) {
-      const [c, s] = [Math.cos((a * Math.PI) / 180), Math.sin((a * Math.PI) / 180)];
-      const long = a % 30 ? 7 : 5;
-      ctx.moveTo(x + c * (r + long), y + s * (r + long));
-      ctx.lineTo(x + c * (r + 11), y + s * (r + 11));
-    }
-    ctx.lineWidth = 1.2;
-    ctx.strokeStyle = "rgba(16,20,18,.75)";
-    ctx.stroke();
   }
 
   /** Sockets now, names later: `labels` is drawn over the cords. */
@@ -235,16 +203,7 @@ export function createBoard(o: BoardOptions): Board {
       const wanted = c.id === target || c.id === state.selected || c.id === state.answer || (c.id === state.only && !state.locked);
       // Cities that are out leave the globe, so the ones that count stand clear.
       if (!wanted && cord < 0 && (state.disabled.includes(c.id) || isRuledOut(c, state.used))) continue;
-      // A socket is a flat disc on the globe, so it narrows towards the rim.
-      const disc = (size: number, style: string) => {
-        ctx.beginPath();
-        ctx.ellipse(x, y, size * Math.max(0.3, depth), size, Math.atan2(y - globe.y, x - globe.x), 0, 7);
-        ctx.fillStyle = style;
-        ctx.fill();
-      };
-      disc(r + 1, "rgba(10,8,7,.8)");
-      disc(r, "#dcae52");
-      if (r > 3.2) disc(r * 0.52, "#0a0807");
+      drawStud(ctx, x, y, depth, globe, r);
       if (wanted) {
         ctx.beginPath();
         ctx.arc(x, y, r + 7, 0, 7);
@@ -748,7 +707,7 @@ export function createBoard(o: BoardOptions): Board {
   };
 }
 
-function shadeOf(hex: string, k: number): string {
+export function shadeOf(hex: string, k: number): string {
   const n = parseInt(hex.slice(1), 16);
   return `rgb(${[n >> 16, (n >> 8) & 255, n & 255].map((c) => Math.round(c * k)).join(",")})`;
 }

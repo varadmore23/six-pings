@@ -3,6 +3,7 @@ import { createDirectory, type Entry } from "./directory.ts";
 import { count, h, nth } from "./dom.ts";
 import { ExchangeError, createExchange, type Me, type Round } from "./exchange.ts";
 import { createGauge } from "./gauge.ts";
+import { createLanding, type Landing } from "./landing.ts";
 import { HEAT_COLOR, createBoard, inkOn, type Board } from "./map/board.ts";
 import { practiceCities, practiceDone, practicePuzzle, practiceSteps } from "./practice.ts";
 import { createRoster } from "./roster.ts";
@@ -90,6 +91,7 @@ export async function startApp(root: HTMLElement, storage: Storage | null, doFet
   const sound = createPlayer(() => store.sound());
   let session: Session | null = null;
   let board: Board | null = null;
+  let landing: Landing | null = null;
   /** Goes up whenever the player opens something, so a slow download cannot replace it. */
   let visit = 0;
 
@@ -108,7 +110,8 @@ export async function startApp(root: HTMLElement, storage: Storage | null, doFet
       store.dropKey();
       exchange = createExchange(store.key(), doFetch);
       me = null;
-      void startToday();
+      if (landing) showLanding();
+      else void startToday();
     },
   });
   const directory = createDirectory({
@@ -133,7 +136,7 @@ export async function startApp(root: HTMLElement, storage: Storage | null, doFet
   const spoken = h("p", { class: "spoken", "aria-live": "polite" });
   const stage = h("div", { class: "stage" },
     h("header", {},
-      h("h1", {}, "Six Pings"),
+      h("h1", {}, h("button", { type: "button", class: "home", onclick: () => { sound.play("key"); showLanding(); } }, "Six Pings")),
       h("div", { class: "desk" }, h("div", { class: "lever", role: "group", "aria-label": "Puzzles" }, levers.daily, levers.free), about),
       h("div", { class: "keys" }, mute,
         h("button", { type: "button", class: "key", "aria-label": "How to play", onclick: () => { sound.play("key"); startPractice(); } }, "?"),
@@ -163,6 +166,33 @@ export async function startApp(root: HTMLElement, storage: Storage | null, doFet
     sound.play("key");
   }
 
+  function showLanding(): void {
+    visit++;
+    session = null;
+    board?.destroy();
+    board = null;
+    landing?.destroy();
+    stage.hidden = true;
+    landing = createLanding({
+      date: dayKey(new Date()),
+      exchange: () => exchange,
+      onToday: playToday,
+      onFree: playFree,
+      onPractice: () => { sound.play("key"); startPractice(); },
+      onRanks: () => { sound.play("key"); roster.open("day"); },
+    });
+    root.prepend(landing.el);
+    scrollTo(0, 0);
+  }
+  /** The game has to be on the page before its board is made, because the board measures it. */
+  function leaveLanding(): void {
+    if (!landing) return;
+    landing.destroy();
+    landing = null;
+    stage.hidden = false;
+    scrollTo(0, 0);
+  }
+
   function newBoard(places: City[], cords: number): void {
     board?.destroy();
     gauge.rest();
@@ -170,6 +200,7 @@ export async function startApp(root: HTMLElement, storage: Storage | null, doFet
   }
 
   function open(next: Session): void {
+    leaveLanding();
     visit++;
     session = next;
     spoken.textContent = "";
@@ -199,6 +230,7 @@ export async function startApp(root: HTMLElement, storage: Storage | null, doFet
   const startPractice = () => open(newPractice());
 
   async function load(kind: "daily" | "free", wait: string, ask: () => Promise<Round>): Promise<void> {
+    leaveLanding();
     store.markIntro();
     const mine = ++visit;
     session = null;
@@ -555,5 +587,5 @@ export async function startApp(root: HTMLElement, storage: Storage | null, doFet
   addEventListener("keydown", () => page.classList.remove("pointing"), true);
 
   if (store.seenIntro()) await startToday();
-  else startPractice();
+  else showLanding();
 }

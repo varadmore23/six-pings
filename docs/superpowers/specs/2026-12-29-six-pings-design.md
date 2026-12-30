@@ -181,3 +181,11 @@ These replace the flat board of lamps, the system list of cities and "with no au
 - **Without a graphics chip** the same facts are drawn in flat colours.
 - **City directory.** A drawer of cards that rises over the shelf, grouped into still possible, ruled out, pinged and no reply, with a line to search by city or country. It works by touch, mouse and keyboard.
 - **Sounds** are ElevenLabs recordings where there is one, and made in the browser otherwise. One bell recording is played higher the hotter the ping.
+
+## A landing page (30 December 2026)
+
+This replaces "a first visit starts with practice".
+
+- A first visit opens a landing page. Beside the text hangs the same globe, and scrolling plays the practice round on it: Fortaleza, Sao Paulo, Santiago, with the times that were really measured. The last part shows today's best five players.
+- Its main button opens today's puzzle at once. Practice is one press away.
+- Returning players go straight to the game. The title in the game leads back to the landing page, and an unfinished game waits.

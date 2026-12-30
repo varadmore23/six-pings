@@ -182,7 +182,7 @@ test("the directory can be searched, moved through with arrows and left without 
   await expect(directory(page)).toBeHidden();
   await expect(picker(page)).toBeFocused();
   await picker(page).click();
-  await page.locator("h1").click();
+  await page.locator(".about").click();
   await expect(directory(page)).toBeHidden();
   await expect(picker(page)).toHaveText("City directory");
 });
@@ -237,6 +237,7 @@ test("a game running past midnight keeps its number, then offers the new one", a
 
 test("first visit teaches with three pings, then opens today's puzzle", async ({ page }) => {
   await open(page, { intro: true });
+  await page.getByRole("button", { name: "Practice first" }).click();
   for (const [city, ms] of [["Fortaleza", "89 ms"], ["Sao Paulo", "49 ms"], ["Santiago", "2 ms"]] as const) {
     await expect(pingButton(page)).toHaveText(`Ping from ${city}`);
     await pingButton(page).click();
@@ -251,6 +252,7 @@ test("first visit teaches with three pings, then opens today's puzzle", async ({
 
 test("the practice button is on screen at every step, and the puzzle opens at the top", async ({ page }) => {
   await open(page, { intro: true });
+  await page.getByRole("button", { name: "Practice first" }).click();
   for (let i = 0; i < 3; i++) {
     await expect(pingButton(page)).toBeInViewport({ ratio: 1 });
     await pingButton(page).click();
@@ -267,6 +269,7 @@ test("a ping too slow to rule anything out says so", async ({ page }) => {
 
 test("practice can be skipped", async ({ page }) => {
   await open(page, { intro: true });
+  await page.getByRole("button", { name: "Practice first" }).click();
   await page.getByRole("button", { name: "Skip practice" }).click();
   await expect(page.getByText("No. 1")).toBeVisible();
 });
@@ -377,6 +380,7 @@ test("dragging moves the board without choosing a city", async ({ page }) => {
 
 test("in practice only the blinking socket takes a plug", async ({ page }) => {
   await open(page, { intro: true });
+  await page.getByRole("button", { name: "Practice first" }).click();
   await pull(page, await spot(page, "buenos-aires-ar"));
   await page.mouse.up();
   await page.waitForTimeout(200);
@@ -616,4 +620,72 @@ test("a finger can pull a cord, with the plug showing above it", async ({ page, 
   await expect(rows(page)).toHaveCount(0);
   await touch("touchEnd", []);
   await expect(rows(page).first()).toContainText("Johannesburg");
+});
+
+test.describe("the landing page", () => {
+  const landing = (page: Page) => page.getByRole("main").locator(".landing");
+  const play = (page: Page) => landing(page).getByRole("button", { name: "Play today's puzzle" });
+
+  test("greets a first visitor, and its button opens today's puzzle", async ({ page }) => {
+    const { errors } = await open(page, { intro: true });
+    await expect(page.getByRole("heading", { level: 1, name: "Six Pings" })).toBeVisible();
+    await expect(landing(page).getByText("No. 8, Monday")).toBeVisible();
+    await play(page).first().click();
+    await expect(landing(page)).toHaveCount(0);
+    await expect(page.getByText("No. 1")).toBeVisible();
+    await expect(rows(page)).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
+  test("plays a real round on the globe as it is scrolled", async ({ page }) => {
+    await open(page, { intro: true });
+    const view = landing(page).locator(".view");
+    await expect(view).toHaveAttribute("data-scene", "0");
+    for (const [i, [heading, time]] of ([["Plug into a city", "89 ms"], ["Faster means closer", "49 ms"], ["Reach the closest city", "2 ms"], ["One server a day", ""]] as const).entries()) {
+      const part = landing(page).locator("section").filter({ has: page.getByRole("heading", { name: heading }) });
+      await part.evaluate((el) => el.scrollIntoView({ block: "end" }));
+      await expect(view).toHaveAttribute("data-scene", String(i + 1));
+      await expect(part).toContainText(time);
+    }
+    await page.evaluate(() => scrollTo(0, 0));
+    await expect(view).toHaveAttribute("data-scene", "0");
+  });
+
+  test("shows today's best players, and says so when there are none", async ({ page }) => {
+    const { rival } = await open(page, { intro: true });
+    await expect(landing(page).getByText("Nobody with a name has found today's server yet")).toBeAttached();
+    await rival("Ada", 1);
+    await page.reload();
+    await expect(landing(page).getByRole("listitem")).toHaveText([/1.*Ada.*2 pings/]);
+  });
+
+  test("still works when the server cannot be reached", async ({ page }) => {
+    const { state, errors } = await open(page, { intro: true });
+    state.offline = true;
+    await page.reload();
+    await expect(play(page).first()).toBeVisible();
+    await expect(landing(page).getByRole("listitem")).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
+  test("is skipped by returning players, and the title leads back to it without losing the game", async ({ page }) => {
+    await open(page);
+    await expect(landing(page)).toHaveCount(0);
+    await ping(page, "Lima");
+    await expect(rows(page)).toHaveCount(1);
+    await page.getByRole("button", { name: "Six Pings" }).click();
+    await expect(play(page).first()).toBeVisible();
+    await expect(board(page)).toHaveCount(0);
+    await play(page).first().click();
+    await expect(rows(page)).toHaveCount(1);
+  });
+
+  for (const [width, height] of [[360, 640], [390, 844], [844, 390], [768, 1024], [1280, 800]] as const)
+    test(`has its button in the first view at ${width} by ${height}, with nothing spilling sideways`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await open(page, { intro: true });
+      await expect(page.getByRole("heading", { level: 1 })).toBeInViewport({ ratio: 1 });
+      await expect(play(page).first()).toBeInViewport({ ratio: 1 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    });
 });
