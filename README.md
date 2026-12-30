@@ -1,5 +1,7 @@
 # Six Pings
 
+Play it at [six-pings.vercel.app](https://six-pings.vercel.app).
+
 A server is hidden somewhere on Earth. Find it with six real pings and the speed of light.
 
 You work an old telephone exchange. Pull up a cord, plug it into a city and see how long a ping from there took. Light
@@ -46,7 +48,10 @@ address), so that a flood is stopped before the server has to wake up.
 
 To host it on Vercel: connect the repository and add a Neon Postgres database, which sets `DATABASE_URL`. The next
 deployment makes the tables by itself. The puzzles are built into the function, so newly measured ones need a new
-deployment. Check that the weekly job's push starts one. Keep the repository private, because `puzzles/` and `pool/` hold the answers.
+deployment. Check that the weekly job's push starts one.
+
+Spoilers: `puzzles/`, `pool/` and `raw/` hold the answers of measured puzzles. Invented ones cannot be worked out from this
+repository, because they also depend on a secret of the host (`server/seeds.ts`).
 
 ## Where puzzles come from
 
