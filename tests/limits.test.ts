@@ -37,6 +37,12 @@ test("a flood is refused before it reaches the game, and says when to come back"
   expect(answered()).toBe(200);
 });
 
+test("every answer says how many calls are left this minute", async () => {
+  const { send } = start();
+  expect((await send("GET", "me")).headers.get("ratelimit-remaining")).toBe("199");
+  expect((await send("GET", "me")).headers.get("ratelimit-remaining")).toBe("198");
+});
+
 test("the wait ends, and nobody else has to wait", async () => {
   const { many, wait } = start();
   expect(await many(300, "GET", "me")).toBe(429);

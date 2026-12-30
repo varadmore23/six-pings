@@ -97,4 +97,4 @@ npm run test:browser
 
 Measurements by [Globalping](https://globalping.io) against [RIPE Atlas](https://atlas.ripe.net) anchors. Map from
 [Natural Earth](https://www.naturalearthdata.com). Set in National Park.
-Sounds are made in the browser.
+The bell and plug sounds were made with [ElevenLabs](https://elevenlabs.io); the others are made in the browser.

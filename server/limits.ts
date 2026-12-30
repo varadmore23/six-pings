@@ -47,6 +47,9 @@ export function limited(api: (req: Request) => Promise<Response>, now: () => Dat
       return Response.json({ error: "too-fast" }, { status: 429, headers: { "cache-control": "no-store", "retry-after": String(wait) } });
     }
     for (const { count } of mine) count.n++;
-    return api(req);
+    const left = mine[0]!.most - mine[0]!.count.n;
+    const res = await api(req);
+    res.headers.set("ratelimit-remaining", String(left));
+    return res;
   };
 }
