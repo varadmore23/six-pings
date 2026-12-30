@@ -9,8 +9,12 @@ export interface Raw {
   pings: Measured["pings"];
 }
 
-/** Everything the game plays: a puzzle for each day, and unlimited ones. Both without end. */
-export function source(store: Store, published: DailyPuzzle[], cities: City[], raw: Raw[]) {
-  const make = createGenerator(cities, raw.map((r) => ({ at: r.anchor, pings: r.pings })));
+/**
+ * Everything the game plays: a puzzle for each day, and unlimited ones. Both without end. `seedOf` keeps the answers from
+ * anyone who has the code: see seeds.ts. Local play can do without.
+ */
+export function source(store: Store, published: DailyPuzzle[], cities: City[], raw: Raw[], seedOf = (id: string): string => id) {
+  const generate = createGenerator(cities, raw.map((r) => ({ at: r.anchor, pings: r.pings })));
+  const make = (id: string) => generate(seedOf(id));
   return { store, make, daily: createDaily({ store, published, make }), cities: cities.map((c) => c.id) };
 }
