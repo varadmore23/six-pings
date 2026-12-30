@@ -62,12 +62,17 @@ async function ping(page: Page, city: string) {
   await pingButton(page).click();
 }
 const board = (page: Page) => page.locator("canvas.board");
+/** How the globe is turned, and where it hangs. A slow machine may take a while to draw it for the first time. */
+async function viewOf(page: Page) {
+  await expect(board(page)).toHaveAttribute("data-view", /,/);
+  return (await board(page).getAttribute("data-view"))!.split(",").map(Number) as [number, number, number, number, number];
+}
 /** Where a city's socket is on screen, worked out from the way the globe says it is turned. */
 async function spot(page: Page, id: string) {
   // The globe is drawn a frame after the shelf below it has its final height.
   await expect(page.locator(".cords")).toBeVisible();
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-  const [lat, lon, r, left, top] = (await board(page).getAttribute("data-view"))!.split(",").map(Number) as [number, number, number, number, number];
+  const [lat, lon, r, left, top] = await viewOf(page);
   const box = (await board(page).boundingBox())!;
   const [x, y, depth] = place(cities.find((c) => c.id === id)!, { lat, lon }, { x: left, y: top, r });
   return { x: box.x + x, y: box.y + y, depth };
@@ -347,7 +352,7 @@ test("land the server cannot be on goes dark, and its cities can no longer be hi
   await open(page);
   // Open country, far from any socket: the Congo basin and the south of Argentina.
   const land = async (lat: number, lon: number) => {
-    const [vlat, vlon, r, left, top] = (await board(page).getAttribute("data-view"))!.split(",").map(Number) as [number, number, number, number, number];
+    const [vlat, vlon, r, left, top] = await viewOf(page);
     const box = (await board(page).boundingBox())!;
     const [x, y, depth] = place({ lat, lon }, { lat: vlat, lon: vlon }, { x: left, y: top, r });
     expect(depth).toBeGreaterThan(0);
@@ -368,6 +373,7 @@ test("dragging moves the board without choosing a city", async ({ page }) => {
   await open(page);
   await page.getByRole("button", { name: "Zoom in" }).click();
   const { x, y } = await spot(page, "johannesburg-za");
+  await viewOf(page);
   const before = await board(page).getAttribute("data-view");
   const middle = (await page.locator(".frame").boundingBox())!;
   const from = { x: Math.min(Math.max(x, middle.x + 100), middle.x + middle.width - 100), y: Math.min(y, middle.y + middle.height - 80) };
