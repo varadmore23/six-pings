@@ -171,3 +171,13 @@ Measuring makes a little over one puzzle an hour, so a generator now makes the r
 - An invented puzzle has to pass the same fairness checks as a real one. In 600 of them the speeds matched the real ones closely, 131 cities were an answer, and every difficulty came up.
 - Daily puzzles use a measured one when there is one, and otherwise an invented one, made on the first visit and kept for everybody. Weeks run from easy to hard. No job has to run for the game to go on.
 - Invented puzzles are marked as simulated in the header and on the ticket. The game never calls them real.
+
+## A globe, a card index and recorded sounds (30 December 2026)
+
+These replace the flat board of lamps, the system list of cities and "with no audio files" above.
+
+- **Globe.** A solid enamel globe in a brass ring, turned by dragging, a flick, the wheel or a pinch. There are no lamps and nothing on it moves by itself. The land carries the hint: bright where the server probably is, dark where it cannot be. A single line spreads from the city while a ping is under way, and the dark begins where it stops.
+- **Cities.** Small brass studs. Cities that are ruled out leave the globe but can still be chosen in the directory. A plug held at the edge of the globe turns it, so every city can be reached in one pull. A cord to a city on the far side goes over the rim.
+- **Without a graphics chip** the same facts are drawn in flat colours.
+- **City directory.** A drawer of cards that rises over the shelf, grouped into still possible, ruled out, pinged and no reply, with a line to search by city or country. It works by touch, mouse and keyboard.
+- **Sounds** are ElevenLabs recordings where there is one, and made in the browser otherwise. One bell recording is played higher the hotter the ping.

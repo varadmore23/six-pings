@@ -22,6 +22,7 @@ export interface Screen {
 export const MAX_ZOOM = 7;
 const CLOSEST = 3.6;
 const TILT = 78;
+const UPRIGHT = 35;
 const RAD = Math.PI / 180;
 /** Room around the globe for its brass ring. */
 const RING = 17;
@@ -75,12 +76,14 @@ export function viewOf(places: LatLon[], s: Screen): View {
     z += Math.sin(p.lat * RAD);
   }
   const v = tidy({ lat: Math.atan2(z, Math.hypot(x, y)) / RAD, lon: Math.atan2(y, x) / RAD, zoom: 1 });
-  if (places.some((p) => distanceKm(p, v) > 7500)) return v;
+  // Seen whole, the globe stays upright. Looking down on a pole is hard to read.
+  const whole = { ...v, lat: Math.max(-UPRIGHT, Math.min(UPRIGHT, v.lat)) };
+  if (places.some((p) => distanceKm(p, v) > 7500)) return whole;
   let zoom = CLOSEST;
   const r = radiusOf(s);
   for (const p of places) {
     const [px, py] = place(p, v, { x: 0, y: 0, r });
     zoom = Math.min(zoom, (s.w * 0.4) / Math.abs(px), (s.h * 0.36) / Math.abs(py));
   }
-  return tidy({ ...v, zoom });
+  return zoom < 1.25 ? whole : tidy({ ...v, zoom });
 }

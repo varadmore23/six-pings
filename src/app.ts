@@ -1,4 +1,5 @@
 import cities from "./data/cities.json";
+import { createDirectory, type Entry } from "./directory.ts";
 import { count, h, nth } from "./dom.ts";
 import { ExchangeError, createExchange, type Me, type Round } from "./exchange.ts";
 import { createGauge } from "./gauge.ts";
@@ -110,6 +111,18 @@ export async function startApp(root: HTMLElement, storage: Storage | null, doFet
       void startToday();
     },
   });
+  const directory = createDirectory({
+    sound,
+    onPick(id) {
+      const s = session;
+      if (!s || !canPing(s, id)) return;
+      s.selected = id;
+      sound.play("lift");
+      showChoice(s);
+      board!.look(s.cities.find((c) => c.id === id)!);
+      panel.querySelector<HTMLElement>("button.main")?.focus({ preventScroll: true });
+    },
+  });
   const levers = {
     daily: h("button", { type: "button", onclick: () => playToday() }, "Today"),
     free: h("button", { type: "button", onclick: () => playFree() }, "Unlimited"),
@@ -135,7 +148,7 @@ export async function startApp(root: HTMLElement, storage: Storage | null, doFet
     h("footer", {},
       "Ping times measured with ", h("a", { href: "https://globalping.io" }, "Globalping"),
       " against ", h("a", { href: "https://atlas.ripe.net" }, "RIPE Atlas"), " anchors, or modelled on those where a puzzle says simulated. Map from ",
-      h("a", { href: "https://www.naturalearthdata.com" }, "Natural Earth"), ".",
+      h("a", { href: "https://www.naturalearthdata.com" }, "Natural Earth"), ". Sounds made with ", h("a", { href: "https://elevenlabs.io" }, "ElevenLabs"), ".",
     ),
   );
   showSound();
@@ -250,7 +263,8 @@ export async function startApp(root: HTMLElement, storage: Storage | null, doFet
     if (!s || s.kind === "practice" || !canPing(s, id)) return;
     s.selected = id;
     sound.play("lift");
-    render();
+    if (s.dropped) render();
+    else showChoice(s);
   }
 
   async function ping(id: string): Promise<void> {
@@ -306,7 +320,7 @@ export async function startApp(root: HTMLElement, storage: Storage | null, doFet
 
     spoken.textContent = `${u.city.name}: ${Math.round(u.ms)} milliseconds. ${word}. ${heat === "found" ? "" : `${limitText(u.ms)}, ${likelyText(u.ms)}.`}`;
     const playing = s.status === "playing";
-    panel.querySelector<HTMLElement>(playing ? "select, button.main" : "h2")?.focus({ preventScroll: true });
+    panel.querySelector<HTMLElement>(playing ? ".drawer-key, button.main" : "h2")?.focus({ preventScroll: true });
     if (!playing) scrollTo(0, 0);
   }
 
@@ -396,26 +410,28 @@ export async function startApp(root: HTMLElement, storage: Storage | null, doFet
     return [shelf(s), say, chooser(s)];
   }
 
+  function entriesOf(s: Session): Entry[] {
+    return s.cities.map((c): Entry => {
+      const u = s.used.find((x) => x.city.id === c.id);
+      const color = u && HEAT_COLOR[warmth(u.ms, isFound(s, u)).heat];
+      return {
+        id: c.id, name: c.name, country: countries.of(c.country) ?? c.country,
+        kind: u ? "used" : s.silent.has(c.id) ? "silent" : isRuledOut(c, s.used) ? "out" : "open",
+        ...(u && color ? { ping: { ms: u.ms, color, ink: inkOn(color) } } : {}),
+      };
+    });
+  }
+
   function chooser(s: Session): HTMLElement {
-    const options = [...s.cities].sort((a, b) => a.name.localeCompare(b.name)).map((c) => {
-      const silent = s.silent.has(c.id);
-      const done = s.used.some((u) => u.city.id === c.id);
-      const note = silent ? " (no reply today)" : done ? " (pinged)" : isRuledOut(c, s.used) ? " (ruled out)" : "";
-      return h("option", { value: c.id, disabled: silent || done, selected: c.id === s.selected },
-        `${c.name}, ${countries.of(c.country) ?? c.country}${note}`);
-    });
-    const picker = h("select", { id: "city", "aria-label": "Choose a city", disabled: s.flying !== null },
-      h("option", { value: "" }, "City directory"), ...options);
-    picker.addEventListener("change", () => {
-      s.selected = picker.value || null;
-      sound.play("lift");
-      // Changing the button in place keeps the list focused, so arrow keys go on working.
-      panel.querySelector("button.main")?.replaceWith(pingButton(s));
-      showOnBoard(s);
-      const city = s.cities.find((c) => c.id === s.selected);
-      if (city) board!.look(city);
-    });
-    return h("div", { class: "choose" }, picker, pingButton(s));
+    directory.update({ entries: entriesOf(s), selected: s.selected, disabled: s.flying !== null });
+    return h("div", { class: "choose" }, directory.el, pingButton(s));
+  }
+
+  /** Shows a new choice without drawing the whole shelf again. */
+  function showChoice(s: Session): void {
+    directory.update({ entries: entriesOf(s), selected: s.selected, disabled: s.flying !== null });
+    panel.querySelector("button.main")?.replaceWith(pingButton(s));
+    showOnBoard(s);
   }
 
   function lesson(s: Session): HTMLElement[] {

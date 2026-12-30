@@ -78,6 +78,11 @@ describe("the globe", () => {
     expect(viewOf(cities, screen).zoom).toBe(1);
     expect(viewOf([at(0, 0), at(0, 180)], screen).zoom).toBe(1);
   });
+  test("stays upright when it shows places all over the north", () => {
+    const north = viewOf([at(60, -100), at(60, 80), at(55, 0), at(40, 140)], screen);
+    expect(north.zoom).toBe(1);
+    expect(north.lat).toBeLessThanOrEqual(35);
+  });
   test("turns the short way round", () => {
     const half = between({ lat: 0, lon: 170, zoom: 1 }, { lat: 10, lon: -170, zoom: 4 }, 0.5);
     expect(half.lon).toBeCloseTo(180);

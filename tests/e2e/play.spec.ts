@@ -46,12 +46,18 @@ async function open(page: Page, o: { intro?: boolean; missing?: boolean; time?: 
   await page.goto("/");
   return { errors, ...server };
 }
-const picker = (page: Page) => page.getByLabel("Choose a city");
+const picker = (page: Page) => page.getByRole("button", { name: /^Choose a city/ });
+const directory = (page: Page) => page.getByRole("dialog", { name: "City directory" });
+const card = (page: Page, city: string) => directory(page).getByRole("option", { name: new RegExp(`^${city},`) });
+async function choose(page: Page, city: string) {
+  await picker(page).click();
+  await card(page, city).click();
+  await expect(directory(page)).toBeHidden();
+}
 const pingButton = (page: Page) => page.getByRole("button", { name: /^Ping from/ });
 const rows = (page: Page) => page.getByRole("list", { name: "Your pings" }).getByRole("listitem").filter({ hasText: " ms" });
 async function ping(page: Page, city: string) {
-  const option = picker(page).locator("option").filter({ hasText: new RegExp(`^${city},`) });
-  await picker(page).selectOption(await option.getAttribute("value"));
+  await choose(page, city);
   await pingButton(page).click();
 }
 const board = (page: Page) => page.locator("canvas.board");
@@ -121,8 +127,10 @@ test("can be won with the keyboard alone", async ({ page }) => {
   await expect(picker(page)).toBeVisible();
   for (let i = 0; i < 12 && !(await picker(page).evaluate((e) => e === document.activeElement)); i++) await page.keyboard.press("Tab");
   await expect(picker(page)).toBeFocused();
-  await page.keyboard.type("Santiago");
-  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("santi");
+  await page.keyboard.press("Enter");
+  await expect(pingButton(page)).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Found it in 1" })).toBeFocused();
 });
@@ -135,7 +143,7 @@ test("tapping a socket chooses a city and spends nothing until confirmed", async
   await page.mouse.move(x + 3, y + 2); // hands wobble
   await page.mouse.up();
   await expect(pingButton(page)).toHaveAccessibleName("Ping from Fortaleza");
-  await expect(picker(page)).toHaveValue("fortaleza-br");
+  await expect(picker(page)).toContainText("Fortaleza");
   await expect(rows(page)).toHaveCount(0);
   await pingButton(page).click();
   await expect(rows(page)).toHaveCount(1);
@@ -144,12 +152,51 @@ test("tapping a socket chooses a city and spends nothing until confirmed", async
 test("ruled-out cities say so but stay choosable, used ones do not", async ({ page }) => {
   await open(page);
   await ping(page, "Buenos Aires");
-  const option = (id: string) => picker(page).locator(`option[value="${id}"]`);
-  await expect(option("tokyo-jp")).toHaveText(/ruled out/);
-  await expect(option("tokyo-jp")).toBeEnabled();
-  await expect(option("lima-pe")).toHaveText(/ruled out/);
-  await expect(option("santiago-cl")).not.toHaveText(/ruled out/);
-  await expect(option("buenos-aires-ar")).toBeDisabled();
+  await expect(rows(page)).toHaveCount(1);
+  await picker(page).click();
+  const group = (name: string) => directory(page).getByRole("group", { name });
+  await expect(group("Ruled out").getByRole("option", { name: /^(Tokyo|Lima),/ })).toHaveCount(2);
+  await expect(group("Still possible").getByRole("option", { name: /^Santiago,/ })).toHaveCount(1);
+  await expect(group("Pinged").getByRole("option")).toHaveText(/Buenos Aires.*\d+ ms/);
+  await expect(card(page, "Buenos Aires")).toHaveAttribute("aria-disabled", "true");
+  await card(page, "Buenos Aires").click({ force: true });
+  await expect(directory(page)).toBeVisible();
+  await card(page, "Tokyo").click();
+  await expect(pingButton(page)).toHaveAccessibleName("Ping from Tokyo");
+});
+
+test("the directory can be searched, moved through with arrows and left without choosing", async ({ page }) => {
+  await open(page);
+  await picker(page).focus();
+  await page.keyboard.press("ArrowDown");
+  const search = directory(page).getByRole("combobox", { name: "Find a city or country" });
+  await expect(search).toBeFocused();
+  await page.keyboard.type("brazil");
+  await expect(directory(page).getByRole("option", { selected: true })).toHaveText(/Brazil/);
+  const first = await directory(page).getByRole("option", { selected: true }).textContent();
+  await page.keyboard.press("ArrowDown");
+  expect(await directory(page).getByRole("option", { selected: true }).textContent()).not.toBe(first);
+  await search.fill("zzz");
+  await expect(directory(page).getByText("No city or country begins that way")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(directory(page)).toBeHidden();
+  await expect(picker(page)).toBeFocused();
+  await picker(page).click();
+  await page.locator("h1").click();
+  await expect(directory(page)).toBeHidden();
+  await expect(picker(page)).toHaveText("City directory");
+});
+
+test("the open directory fits on the screen", async ({ page }) => {
+  await open(page);
+  for (const size of [null, { width: 360, height: 640 }, { width: 844, height: 390 }]) {
+    if (size) await page.setViewportSize(size);
+    await picker(page).click();
+    await expect(directory(page)).toBeInViewport({ ratio: 0.99 });
+    expect((await directory(page).boundingBox())!.height).toBeGreaterThan(200);
+    await page.keyboard.press("Escape");
+    await expect(directory(page)).toBeHidden();
+  }
 });
 
 test("a reload mid-game keeps the pings", async ({ page }) => {
@@ -288,7 +335,7 @@ test("dragging turns the globe, and brings the far side to the front", async ({ 
 
 test("choosing a city on the far side in the directory turns the globe to it", async ({ page }) => {
   await open(page);
-  await picker(page).selectOption("auckland-nz");
+  await choose(page, "Auckland");
   await expect.poll(async () => (await spot(page, "auckland-nz")).depth).toBeGreaterThan(0.5);
 });
 
@@ -305,13 +352,12 @@ test("land the server cannot be on goes dark, and its cities can no longer be hi
   await expect.poll(() => land(-2, 22)).toBeGreaterThan(110);
   await ping(page, "Buenos Aires");
   await expect(rows(page)).toHaveCount(1);
-  await picker(page).selectOption("johannesburg-za"); // ruled out, and still allowed by hand
+  await choose(page, "Cape Town"); // ruled out, and still allowed by hand
   await expect.poll(async () => (await spot(page, "johannesburg-za")).depth).toBeGreaterThan(0.5);
   await expect.poll(() => land(-2, 22)).toBeLessThan(60);
-  await picker(page).selectOption("");
   const p = await spot(page, "johannesburg-za");
   await page.mouse.click(p.x, p.y);
-  await expect(picker(page)).toHaveValue("");
+  await expect(picker(page)).toContainText("Cape Town");
 });
 
 test("dragging moves the board without choosing a city", async ({ page }) => {
@@ -326,7 +372,7 @@ test("dragging moves the board without choosing a city", async ({ page }) => {
   await page.mouse.move(from.x - 80, from.y - 10, { steps: 5 });
   await page.mouse.up();
   await expect(board(page)).not.toHaveAttribute("data-view", before!);
-  await expect(picker(page)).toHaveValue("");
+  await expect(picker(page)).toHaveText("City directory");
 });
 
 test("in practice only the blinking socket takes a plug", async ({ page }) => {
@@ -525,7 +571,7 @@ test.describe("with motion", () => {
   test("the globe is still while nobody touches it, with a city chosen too", async ({ page }) => {
     await open(page);
     await expect(pingButton(page).or(page.locator("button.main"))).toBeVisible();
-    await picker(page).selectOption("lima-pe");
+    await choose(page, "Lima");
     const picture = () => board(page).evaluate((c) => (c as HTMLCanvasElement).toDataURL());
     const still = async () => {
       const before = await picture();

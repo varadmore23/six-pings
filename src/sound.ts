@@ -1,8 +1,9 @@
 import type { Heat } from "./rules/warmth.ts";
 
-// A telephone exchange, made on the spot from notes and noise. There are no audio files to download.
+// A telephone exchange. Sounds are recordings from src/sounds where there is one. The rest, and every sound until the
+// recordings have arrived, are made on the spot from notes and noise.
 
-export type Sound = Exclude<Heat, "found"> | "win" | "lose" | "lift" | "plug" | "drop" | "line" | "relays" | "key";
+export type Sound = Exclude<Heat, "found"> | "win" | "lose" | "lift" | "plug" | "drop" | "line" | "relays" | "key" | "flip";
 
 export interface Note {
   /** Seconds after the sound starts. */
@@ -39,6 +40,8 @@ export function recipe(sound: Sound, o: SoundOptions = {}): Note[] {
   switch (sound) {
     case "key":
       return [click(0, 1800, 2), click(0.05, 1200, 1.4)];
+    case "flip":
+      return Array.from({ length: 7 }, (_, i) => click(i * 0.026, 1500 + i * 190, 0.5 + i * 0.08, 0.02));
     case "lift":
       return [click(0, 2600, 1.6), { at: 0, dur: 0.07, freq: 300, to: 520, type: "triangle", gain: 0.12 }];
     case "drop":
@@ -116,6 +119,70 @@ export function schedule(ctx: BaseAudioContext, notes: Note[], start: number): v
   }
 }
 
+/** One playing of a recording. */
+export interface Take {
+  file: string;
+  /** Seconds after the sound starts. */
+  at: number;
+  /** Speed, and so pitch. */
+  rate: number;
+  gain: number;
+  /** Cut off after this long. */
+  seconds?: number;
+}
+
+const PITCH = { freezing: 0.6, lukewarm: 0.8, hot: 1.07, burning: 1.35 };
+
+/** Which recordings make up a sound. */
+export function takes(sound: Sound, o: SoundOptions = {}): Take[] {
+  const take = (file: string, more: Partial<Take> = {}): Take => ({ file, at: 0, rate: 1, gain: 0.8, ...more });
+  switch (sound) {
+    case "freezing":
+    case "lukewarm":
+    case "hot":
+      return [take("bell", { rate: PITCH[sound] })];
+    case "burning":
+      return [take("bell", { rate: PITCH.burning }), take("bell", { rate: PITCH.burning, at: 0.16 })];
+    case "line":
+      return [take("line", { gain: 0.45, seconds: o.seconds ?? 1 })];
+    case "relays":
+      return o.out ? [take("relays", { gain: Math.min(0.8, 0.25 + o.out / 100) })] : [];
+    case "key":
+    case "lift":
+    case "flip":
+      return [take(sound, { gain: 0.5 })];
+    default:
+      return [take(sound)];
+  }
+}
+
+const urls = Object.fromEntries(
+  Object.entries(import.meta.glob<string>("./sounds/*.mp3", { eager: true, query: "?url", import: "default" })).map(([path, url]) => [path.slice(9, -4), url]),
+);
+
+/** The bytes of a file, or of a file packed into the page itself. */
+async function bytesOf(url: string): Promise<ArrayBuffer> {
+  if (!url.startsWith("data:")) return (await fetch(url)).arrayBuffer();
+  return Uint8Array.from(atob(url.slice(url.indexOf(",") + 1)), (c) => c.charCodeAt(0)).buffer;
+}
+
+function playTake(ctx: BaseAudioContext, buffer: AudioBuffer, t: Take, start: number): void {
+  const from = start + t.at;
+  const amp = ctx.createGain();
+  amp.gain.setValueAtTime(t.gain, from);
+  amp.connect(ctx.destination);
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+  source.playbackRate.value = t.rate;
+  source.connect(amp);
+  source.start(from);
+  if (t.seconds !== undefined) {
+    amp.gain.setValueAtTime(t.gain, from + Math.max(0, t.seconds - 0.06));
+    amp.gain.linearRampToValueAtTime(0.0001, from + t.seconds);
+    source.stop(from + t.seconds + 0.02);
+  }
+}
+
 export interface Player {
   play(sound: Sound, o?: SoundOptions): void;
 }
@@ -123,13 +190,22 @@ export interface Player {
 /** Silent until the first tap, because browsers only allow sound after one. */
 export function createPlayer(on: () => boolean): Player {
   let ctx: AudioContext | null = null;
+  const ready = new Map<string, AudioBuffer>();
+  const load = (to: AudioContext) => {
+    for (const [name, url] of Object.entries(urls))
+      // A recording that cannot be had is simply not used.
+      void bytesOf(url).then((b) => to.decodeAudioData(b)).then((buffer) => ready.set(name, buffer), () => {});
+  };
   return {
     play(sound, o) {
       if (!on()) return;
       try {
-        ctx ??= new AudioContext();
+        if (!ctx) load((ctx = new AudioContext()));
         if (ctx.state === "suspended") void ctx.resume();
-        schedule(ctx, recipe(sound, o), ctx.currentTime + 0.01);
+        const now = ctx.currentTime + 0.01;
+        const recorded = takes(sound, o);
+        if (recorded.every((t) => ready.has(t.file))) for (const t of recorded) playTake(ctx, ready.get(t.file)!, t, now);
+        else schedule(ctx, recipe(sound, o), now);
       } catch {
         // No audio on this device: the game plays on in silence.
       }

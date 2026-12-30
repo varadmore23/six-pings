@@ -20,6 +20,12 @@ This runs the game server beside the page and keeps scores in memory until you s
 
 `npm run test-page -- page.html` builds the whole game into one file that needs no server. Its scores stay in the browser.
 
+## Sounds
+
+Recordings live in `src/sounds`, made with [ElevenLabs](https://elevenlabs.io). `sh tools/add-sound.sh plug new.mp3` trims a
+new one and puts it in place (it needs ffmpeg). A sound with no recording yet is made in the browser instead. The names are
+`key`, `flip`, `lift`, `drop`, `plug`, `line`, `relays`, `bell`, `win` and `lose`.
+
 ## How the server works
 
 `server/api.ts` holds the answers. The page sends one city at a time and gets one time back, so the answer reaches the
