@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import cities from "../../src/data/cities.json" with { type: "json" };
-import { place } from "../../src/map/plane.ts";
+import { place } from "../../src/map/sphere.ts";
 import { createApi } from "../../server/api.ts";
 import { memoryStore } from "../../server/memory.ts";
 import type { Puzzle } from "../../src/rules/types.ts";
@@ -55,14 +55,25 @@ async function ping(page: Page, city: string) {
   await pingButton(page).click();
 }
 const board = (page: Page) => page.locator("canvas.board");
-/** Where a city's socket is on screen, worked out from the way the board says it is placed. */
+/** Where a city's socket is on screen, worked out from the way the globe says it is turned. */
 async function spot(page: Page, id: string) {
-  await expect(board(page)).toHaveAttribute("data-view", /,/);
-  const [zoom, left, top] = (await board(page).getAttribute("data-view"))!.split(",").map(Number) as [number, number, number];
+  // The globe is drawn a frame after the shelf below it has its final height.
+  await expect(page.locator(".cords")).toBeVisible();
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  const [lat, lon, r, left, top] = (await board(page).getAttribute("data-view"))!.split(",").map(Number) as [number, number, number, number, number];
   const box = (await board(page).boundingBox())!;
-  const [x, y] = place(cities.find((c) => c.id === id)!);
-  return { x: box.x + left + x * zoom, y: box.y + top + y * zoom };
+  const [x, y, depth] = place(cities.find((c) => c.id === id)!, { lat, lon }, { x: left, y: top, r });
+  return { x: box.x + x, y: box.y + y, depth };
 }
+/** Brightness from 0 to 255 on the globe, a little beside a point so that no socket is in the way. */
+const light = (page: Page, p: { x: number; y: number }) =>
+  board(page).evaluate((el, { x, y }) => {
+    const c = el as HTMLCanvasElement;
+    const b = c.getBoundingClientRect();
+    const k = c.width / b.width;
+    const [r, g, bl] = c.getContext("2d")!.getImageData((x - b.left) * k, (y - b.top) * k, 1, 1).data;
+    return (r! + g! + bl!) / 3;
+  }, p);
 /** Pulls the first spare plug up to a point. A mouse holds it by the sleeve, 35 px below the tip. */
 async function pull(page: Page, to: { x: number; y: number }) {
   const hole = (await page.locator(".spare .hole").first().boundingBox())!;
@@ -255,6 +266,52 @@ test("letting a cord go over the sea spends nothing", async ({ page }) => {
   await page.waitForTimeout(200);
   await expect(rows(page)).toHaveCount(0);
   await expect(page.locator(".spare")).toHaveCount(6);
+});
+
+test("dragging turns the globe, and brings the far side to the front", async ({ page }) => {
+  await open(page);
+  expect((await spot(page, "auckland-nz")).depth).toBeLessThan(0);
+  const f = (await page.locator(".frame").boundingBox())!;
+  const [x, y] = [f.x + f.width / 2, f.y + f.height / 2];
+  for (let i = 0; i < 3 && (await spot(page, "auckland-nz")).depth < 0.3; i++) {
+    await page.mouse.move(x + 90, y);
+    await page.mouse.down();
+    await page.mouse.move(x - 90, y, { steps: 5 });
+    await page.mouse.up();
+    await page.waitForTimeout(60);
+  }
+  const p = await spot(page, "auckland-nz");
+  expect(p.depth).toBeGreaterThan(0);
+  await page.mouse.click(p.x, p.y);
+  await expect(pingButton(page)).toHaveAccessibleName("Ping from Auckland");
+});
+
+test("choosing a city on the far side in the directory turns the globe to it", async ({ page }) => {
+  await open(page);
+  await picker(page).selectOption("auckland-nz");
+  await expect.poll(async () => (await spot(page, "auckland-nz")).depth).toBeGreaterThan(0.5);
+});
+
+test("land the server cannot be on goes dark, and its cities can no longer be hit by accident", async ({ page }) => {
+  await open(page);
+  // Open country, far from any socket: the Congo basin and the south of Argentina.
+  const land = async (lat: number, lon: number) => {
+    const [vlat, vlon, r, left, top] = (await board(page).getAttribute("data-view"))!.split(",").map(Number) as [number, number, number, number, number];
+    const box = (await board(page).boundingBox())!;
+    const [x, y, depth] = place({ lat, lon }, { lat: vlat, lon: vlon }, { x: left, y: top, r });
+    expect(depth).toBeGreaterThan(0);
+    return light(page, { x: box.x + x, y: box.y + y });
+  };
+  await expect.poll(() => land(-2, 22)).toBeGreaterThan(110);
+  await ping(page, "Buenos Aires");
+  await expect(rows(page)).toHaveCount(1);
+  await picker(page).selectOption("johannesburg-za"); // ruled out, and still allowed by hand
+  await expect.poll(async () => (await spot(page, "johannesburg-za")).depth).toBeGreaterThan(0.5);
+  await expect.poll(() => land(-2, 22)).toBeLessThan(60);
+  await picker(page).selectOption("");
+  const p = await spot(page, "johannesburg-za");
+  await page.mouse.click(p.x, p.y);
+  await expect(picker(page)).toHaveValue("");
 });
 
 test("dragging moves the board without choosing a city", async ({ page }) => {
@@ -464,6 +521,20 @@ test("sound plays on a ping, and can be switched off for good", async ({ page })
 
 test.describe("with motion", () => {
   test.use({ contextOptions: { reducedMotion: "no-preference" } });
+
+  test("the globe is still while nobody touches it, with a city chosen too", async ({ page }) => {
+    await open(page);
+    await expect(pingButton(page).or(page.locator("button.main"))).toBeVisible();
+    await picker(page).selectOption("lima-pe");
+    const picture = () => board(page).evaluate((c) => (c as HTMLCanvasElement).toDataURL());
+    const still = async () => {
+      const before = await picture();
+      await page.waitForTimeout(400);
+      return (await picture()) === before;
+    };
+    await expect.poll(still, { timeout: 12_000 }).toBe(true);
+    expect(await still()).toBe(true);
+  });
 
   test("the time races up, then the ping lands", async ({ page }) => {
     const { errors } = await open(page);

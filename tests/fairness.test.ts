@@ -18,7 +18,7 @@ const detoured = () => {
 const altered = (pings: Fixture["pings"]) => rejectReasons({ ...santiago, pings: { ...santiago.pings, ...pings } });
 
 describe("simulated careful player, on real measurements", () => {
-  test("follows the lamps and usually wins", () => {
+  test("follows the light and usually wins", () => {
     for (const name of ["santiago", "johannesburg", "falkenstein"] as const) expect(rate(name)).toBeGreaterThan(0.65);
   });
   test("cannot win when the pings point somewhere else", () => {

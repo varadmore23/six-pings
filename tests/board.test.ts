@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { chance, glow } from "../src/rules/glow.ts";
-import { HEIGHT, WIDTH, place, unplace, viewOf } from "../src/map/plane.ts";
+import { MAX_ZOOM, between, place, radiusOf, tidy, unplace, viewOf } from "../src/map/sphere.ts";
 import { flightMs, nearestCity, placeLabels } from "../src/map/pick.ts";
 import { needle } from "../src/gauge.ts";
 import { hardKm, isRuledOut, likelyKm } from "../src/rules/geo.ts";
@@ -11,28 +11,28 @@ import cities from "../src/data/cities.json" with { type: "json" };
 const city = (id: string) => cities.find((c) => c.id === id)!;
 const at = (lat: number, lon: number) => ({ lat, lon });
 
-describe("lamps", () => {
-  test("go dead exactly where the server cannot be", () => {
+describe("the light on the land", () => {
+  test("goes out exactly where the server cannot be", () => {
     const used = [{ city: city("lima-pe"), ms: 38 }, { city: city("fortaleza-br"), ms: 102 }];
     for (const c of cities) expect(chance(c, used) === 0).toBe(isRuledOut(c, used));
   });
-  test("are brightest where most real pings of that speed came from", () => {
+  test("is brightest where most real pings of that speed came from", () => {
     const used = [{ city: { ...city("lima-pe"), ...at(0, 0) }, ms: 100 }];
     const here = (km: number) => chance(at(0, km / 111.195), used);
     expect(here(likelyKm(100))).toBeGreaterThan(here(3000));
     expect(here(likelyKm(100))).toBeGreaterThan(here(8500));
     expect(here(9900)).toBeGreaterThan(0);
   });
-  test("work across the date line", () => {
+  test("works across the date line", () => {
     const used = [{ city: { ...city("lima-pe"), ...at(-18, 178) }, ms: 10 }];
     expect(chance(at(-18, -177), used)).toBeGreaterThan(0);
     expect(chance(at(-18, 160), used)).toBe(0);
   });
-  test("next to a very fast city stay lit, however short the ping", () => {
+  test("stays on next to a very fast city, however short the ping", () => {
     const used = [{ city: city("santiago-cl"), ms: 0.4 }];
     expect(glow([city("santiago-cl"), city("lima-pe")], used)).toEqual([1, 0]);
   });
-  test("share one scale: the best lamp is full on, and all are even before the first ping", () => {
+  test("has one scale: the best city is full on, and all are even before the first ping", () => {
     expect(new Set(glow(cities, [])).size).toBe(1);
     const g = glow(cities, [{ city: city("lima-pe"), ms: 38 }]);
     expect(Math.max(...g)).toBe(1);
@@ -40,27 +40,55 @@ describe("lamps", () => {
   });
 });
 
-describe("the board", () => {
-  test("holds every city, and a place found again from its spot", () => {
+describe("the globe", () => {
+  const screen = { w: 390, h: 380 };
+  const eye = (zoom: number) => ({ x: 195, y: 190, r: radiusOf(screen) * zoom });
+  const view = { lat: 20, lon: 170, zoom: 1 };
+
+  test("puts the place it faces in the middle, and the opposite one behind", () => {
+    expect(place(at(20, 170), view, eye(1)).map(Math.round)).toEqual([195, 190, 1]);
+    expect(place(at(-20, -10), view, eye(1))[2]).toBeCloseTo(-1);
+  });
+  test("has north up and east to the right, also across the date line", () => {
+    const [x, y] = place(at(40, -170), view, eye(1));
+    expect(x).toBeGreaterThan(195);
+    expect(y).toBeLessThan(190);
+  });
+  test("finds a place again from its spot, and nothing beside the globe", () => {
     for (const c of cities) {
-      const [x, y] = place(c);
-      expect(x > 0 && x < WIDTH && y > 0 && y < HEIGHT).toBe(true);
-      const back = unplace([x, y])!;
+      const [x, y, depth] = place(c, view, eye(1));
+      if (depth < 0.1) continue;
+      const back = unplace([x, y], view, eye(1))!;
       expect(back.lat).toBeCloseTo(c.lat, 3);
       expect(back.lon).toBeCloseTo(c.lon, 3);
     }
+    expect(unplace([1, 1], view, eye(1))).toBeNull();
   });
-  test("is seen closer when fewer cities are left, but never too close", () => {
-    const screen = { w: 390, h: 470 };
-    const near = viewOf([city("lima-pe"), city("santiago-cl")], screen);
-    const wide = viewOf([city("lima-pe"), city("tokyo-jp")], screen);
-    expect(near.zoom).toBeGreaterThan(wide.zoom);
-    expect(viewOf([city("lima-pe")], screen).zoom).toBeLessThanOrEqual(5);
-    for (const id of ["lima-pe", "santiago-cl"]) {
-      const [x, y] = place(city(id));
-      expect(Math.abs(x - near.x) * near.zoom).toBeLessThan(screen.w / 2);
-      expect(Math.abs(y - near.y) * near.zoom).toBeLessThan(screen.h / 2);
+  test("comes closer when fewer cities are left, with all of them in view", () => {
+    const pair = [city("lima-pe"), city("santiago-cl")];
+    const near = viewOf(pair, screen);
+    expect(near.zoom).toBeGreaterThan(viewOf([city("lima-pe"), city("tokyo-jp")], screen).zoom);
+    expect(viewOf([city("lima-pe")], screen).zoom).toBeLessThan(MAX_ZOOM);
+    for (const c of pair) {
+      const [x, y, depth] = place(c, near, eye(near.zoom));
+      expect(x > 0 && x < screen.w && y > 0 && y < screen.h && depth > 0).toBe(true);
     }
+  });
+  test("shows all of itself when the cities left are all around it", () => {
+    expect(viewOf(cities, screen).zoom).toBe(1);
+    expect(viewOf([at(0, 0), at(0, 180)], screen).zoom).toBe(1);
+  });
+  test("turns the short way round", () => {
+    const half = between({ lat: 0, lon: 170, zoom: 1 }, { lat: 10, lon: -170, zoom: 4 }, 0.5);
+    expect(half.lon).toBeCloseTo(180);
+    expect(half.lat).toBeCloseTo(5);
+    expect(half.zoom).toBeCloseTo(2);
+  });
+  test("never tips over a pole or shrinks", () => {
+    const v = tidy({ lat: 200, lon: 540, zoom: 0.2 });
+    expect(v.lat).toBeLessThan(90);
+    expect(Math.abs(v.lon)).toBe(180);
+    expect(v.zoom).toBe(1);
   });
 });
 

@@ -2,10 +2,10 @@ import { QUICK_MS, distanceKm, hardKm, likelyKm } from "./geo.ts";
 import type { LatLon, UsedPing } from "./types.ts";
 
 /** Servers turn up closer than usual more often than further: cables take detours, but light has a limit. */
-const CLOSER = 0.6;
-const FURTHER = 0.3;
+export const CLOSER = 0.6;
+export const FURTHER = 0.3;
 /** Even an odd distance keeps some light until it is impossible. */
-const LEFTOVER = 0.05;
+export const LEFTOVER = 0.05;
 
 /** How well a place fits one ping, from 0 (impossible) to 1. */
 export function fit(km: number, ms: number): number {
@@ -19,7 +19,7 @@ export function fit(km: number, ms: number): number {
 export const chance = (p: LatLon, used: UsedPing[]): number =>
   used.reduce((all, u) => (all === 0 ? 0 : all * fit(distanceKm(p, u.city), u.ms)), 1);
 
-/** Lamp brightness from 0 to 1, with the best place on the board full on. */
+/** Brightness from 0 to 1, with the best of these places full on. */
 export function glow(places: LatLon[], used: UsedPing[]): number[] {
   if (used.length === 0) return places.map(() => 0.5);
   const fits = places.map((p) => chance(p, used));

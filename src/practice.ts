@@ -24,12 +24,12 @@ export const practiceSteps = [
   {
     city: "sao-paulo-br",
     title: "89 ms is lukewarm",
-    text: "Not even light gets further than 9,000 km and back in that time, so lamps beyond that are dead. Bright means probably about here.",
+    text: "Not even light gets further than 9,000 km and back in that time, so land beyond that goes dark. Bright means probably about here.",
   },
   {
     city: "santiago-cl",
     title: "Faster means hotter",
-    text: "Now try where it glows. Cables take detours, so bright lamps are only a hint. Dead lamps are certain.",
+    text: "Now try where it glows. Cables take detours, so bright land is only a hint. Dark land is certain.",
   },
 ] as const;
 

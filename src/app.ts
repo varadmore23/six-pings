@@ -392,7 +392,7 @@ export async function startApp(root: HTMLElement, storage: Storage | null, doFet
             ? " So slow that the server could be anywhere. "
             : ` The server is ${limitText(last.ms)} of ${last.city.name}. `,
           h("b", {}, `${count(stillIn(s, used.slice(0, -1)) - left, "city", "cities")} out, ${left} left.`),
-          used.length <= 2 ? h("span", { class: "hint" }, "Bright lamps: probably about here. Dead lamps: ruled out.") : null);
+          used.length <= 2 ? h("span", { class: "hint" }, "Bright land: probably about here. Dark land: ruled out.") : null);
     return [shelf(s), say, chooser(s)];
   }
 

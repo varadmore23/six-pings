@@ -3,8 +3,8 @@
 A server is hidden somewhere on Earth. Find it with six real pings and the speed of light.
 
 You work an old telephone exchange. Pull up a cord, plug it into a city and see how long a ping from there took. Light
-in a cable covers about 100 km and back per millisecond, so lamps further away go dead. The brightest lamps are where
-the server probably is. Plug into the city closest to it to win.
+in a cable covers about 100 km and back per millisecond, so land further away goes dark on the globe. The brightest
+land is where the server probably is. Plug into the city closest to it to win.
 
 Everyone gets the same puzzle each day. Players can put a name on the leaderboard, which ranks today, this week and the
 longest run of unlimited puzzles.

@@ -1,14 +1,11 @@
-import { geoGraticule, geoPath } from "d3-geo";
-import { feature } from "topojson-client";
-import type { GeometryCollection, Topology } from "topojson-specification";
-import land110 from "world-atlas/land-110m.json";
-import { distanceKm, hardKm, isRuledOut } from "../rules/geo.ts";
-import { glow } from "../rules/glow.ts";
+import { EVERYWHERE_KM, hardKm, isRuledOut } from "../rules/geo.ts";
+import { chance } from "../rules/glow.ts";
 import type { City, LatLon, UsedPing } from "../rules/types.ts";
 import { warmth, type Heat } from "../rules/warmth.ts";
 import type { Player } from "../sound.ts";
 import { flightMs, nearestCity, placeLabels, type LabelBox } from "./pick.ts";
-import { HEIGHT, WIDTH, clampView, place, projection, unplace, viewOf, widest, type View } from "./plane.ts";
+import { between, place, radiusOf, tidy, unplace, viewOf, type Eye, type View } from "./sphere.ts";
+import { surface } from "./surface.ts";
 
 export interface BoardState {
   used: UsedPing[];
@@ -30,7 +27,7 @@ export interface Board {
   cordOf(id: string): number;
   /** Plugs a cord in and waits for the reply. Calls `progress` from 0 to 1. */
   connect(u: UsedPing, progress: (part: number) => void): Promise<void>;
-  /** Moves to the cities still possible, or to the answer. */
+  /** Turns to where the server probably is, or to the answer. */
   focus(): void;
   look(city: City): void;
   destroy(): void;
@@ -39,7 +36,7 @@ export interface Board {
 export interface BoardOptions {
   /** Everything the cords hang across. Each `.hole` in it is where one cord comes out. */
   stage: HTMLElement;
-  /** The part of the stage the map fills. */
+  /** The part of the stage the globe hangs in. */
   frame: HTMLElement;
   cities: City[];
   cords: number;
@@ -53,88 +50,19 @@ const PLAIN = "#f4ecd8";
 export const HEAT_COLOR: Record<Heat, string> = { freezing: "#3d74c4", lukewarm: "#f2b632", hot: "#ee7a24", burning: "#d8342b", found: "#7cc04b" };
 const DYE_MS = 420;
 
-const LAMP_GAP = 9.2;
 const PLUG = 54;
 const WOBBLE_PX = 8;
-const MAX_ZOOM = 8;
 const ARRIVE = 190;
 const PULSE = 260;
 const INK = "#10211e";
 const IVORY = "#f4ecd8";
-const LAND = "#1c1613";
+/** The first view of a game: both sides of the Atlantic. */
+const START: View = { lat: 16, lon: -8, zoom: 1 };
+/** How long the land takes to change its light. */
+const RELIGHT_MS = 650;
 
 export const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
-
-const atlas = land110 as unknown as Topology<{ land: GeometryCollection }>;
-const toPath = geoPath(projection);
-const landShape = new Path2D(toPath(feature(atlas, atlas.objects.land)) ?? "");
-const gridShape = new Path2D(toPath(geoGraticule().step([30, 20])()) ?? "");
-
-interface Lamp extends LatLon {
-  x: number;
-  y: number;
-}
-
-/** Lamps in staggered rows, wherever there is land and no socket. */
-function lampsFor(cities: City[]): Lamp[] {
-  const c = document.createElement("canvas");
-  c.width = WIDTH;
-  c.height = Math.ceil(HEIGHT);
-  const ctx = c.getContext("2d", { willReadFrequently: true })!;
-  ctx.fill(landShape);
-  const { data } = ctx.getImageData(0, 0, c.width, c.height);
-  const sockets = cities.map(place);
-  const lamps: Lamp[] = [];
-  for (let row = 0, y = 4; y < c.height - 3; row++, y += LAMP_GAP * 0.866)
-    for (let x = row % 2 ? LAMP_GAP / 2 : 0; x < WIDTH; x += LAMP_GAP) {
-      if (data[(Math.round(y) * c.width + Math.round(x)) * 4 + 3]! < 128) continue;
-      if (sockets.some(([sx, sy]) => Math.hypot(sx - x, sy - y) < 4.6)) continue;
-      const p = unplace([x, y]);
-      if (p) lamps.push({ ...p, x, y });
-    }
-  return lamps;
-}
-
-/** A filament warming up: dull red, orange, amber, then almost white. */
-const HEAT: [number, number[]][] = [[0, [52, 43, 38]], [0.12, [120, 38, 16]], [0.35, [214, 92, 24]], [0.6, [255, 172, 52]], [1, [255, 226, 146]]];
-function filament(v: number): string {
-  const i = Math.max(1, HEAT.findIndex(([to]) => v <= to));
-  const [[a, from], [b, to]] = [HEAT[i - 1]!, HEAT[i]!];
-  const k = (v - a) / (b - a);
-  return from.map((n, j) => Math.round(n + (to[j]! - n) * k)).join(",");
-}
-const LEVELS = 24;
-const SPRITE = 72;
-function lampSprites(): HTMLCanvasElement[] {
-  return Array.from({ length: LEVELS + 1 }, (_, i) => {
-    const v = i / LEVELS;
-    const c = document.createElement("canvas");
-    c.width = c.height = SPRITE;
-    const ctx = c.getContext("2d")!;
-    const m = SPRITE / 2;
-    const color = filament(v);
-    if (v > 0.05) {
-      const halo = ctx.createRadialGradient(m, m, 8, m, m, m);
-      halo.addColorStop(0, `rgba(${color},${0.25 + v * 0.7})`);
-      halo.addColorStop(0.45, `rgba(${color},${v * 0.34})`);
-      halo.addColorStop(1, `rgba(${color},0)`);
-      ctx.fillStyle = halo;
-      ctx.fillRect(0, 0, SPRITE, SPRITE);
-    }
-    const glass = ctx.createRadialGradient(m - 4, m - 5, 1, m, m, 13);
-    glass.addColorStop(0, v > 0.05 ? `rgb(${filament(Math.min(1, v + 0.3))})` : "#5b4d45");
-    glass.addColorStop(1, `rgb(${color})`);
-    ctx.beginPath();
-    ctx.arc(m, m, 12, 0, 7);
-    ctx.fillStyle = glass;
-    ctx.fill();
-    ctx.strokeStyle = "rgba(0,0,0,.55)";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    return c;
-  });
-}
 
 interface Cord {
   state: "rest" | "held" | "hover" | "in";
@@ -156,26 +84,28 @@ export function createBoard(o: BoardOptions): Board {
   const canvas = document.createElement("canvas");
   canvas.className = "board";
   canvas.setAttribute("role", "img");
-  canvas.setAttribute("aria-label", "World map of lamps and sockets. The city list offers the same cities, and every ping is written out as text.");
+  canvas.setAttribute("aria-label", "Globe with a socket at every city. The city list offers the same cities, and every ping is written out as text.");
   stage.prepend(canvas);
   const ctx = canvas.getContext("2d")!;
   const byId = new Map(cities.map((c) => [c.id, c]));
-  const lamps = lampsFor(cities);
-  const sprites = lampSprites();
-  const light = new Float32Array(lamps.length);
-  let goal = glow(lamps, []);
-  let changeAt = new Float64Array(lamps.length);
+  const skin = surface();
 
   let state: BoardState = { used: [], disabled: [], selected: null, answer: null, won: false, only: null, locked: false };
   let rect = { x: 0, y: 0, w: 1, h: 1 };
   let size = { w: 1, h: 1 };
   let holes: { x: number; y: number }[] = [];
-  let view: View = { x: WIDTH * 0.47, y: HEIGHT * 0.52, zoom: 1 };
-  let framed = false;
+  let sharp = 1;
+  let view: View = calm() ? START : { ...START, lon: START.lon - 70 };
+  /** What a flick of the globe leaves behind, in degrees per millisecond. */
+  let spin = { lat: 0, lon: 0 };
+  /** What the land shows. The last ping takes effect as `part` goes to 1, and `even` lights all of it. */
+  let shown: { used: UsedPing[]; part: number; even: number; to: number } = { used: [], part: 1, even: 1, to: 1 };
+  let opened = false;
   let turning: { from: View; to: View; start: number; ms: number } | null = null;
-  let call: { u: UsedPing; km: number[]; cord: Cord; start: number; ms: number; clicked: boolean; progress(p: number): void; done(): void } | null = null;
-  let partyFrom = 0;
+  let call: { u: UsedPing; cord: Cord; start: number; ms: number; clicked: boolean; progress(p: number): void; done(): void } | null = null;
   let pointer = { x: 0, y: 0, lift: 0 };
+  /** The held plug has been over the globe, so its edges now turn it. */
+  let edging = false;
   let target: string | null = null;
   let hovered: string | null = null;
   let labels: (LabelBox & { name: string; paper: string | null; ink: string })[] = [];
@@ -185,9 +115,15 @@ export function createBoard(o: BoardOptions): Board {
 
   const cords = Array.from({ length: o.cords }, (): Cord => ({ state: "rest", city: null, x: -1, y: -1, home: false, swing: 0, swingSpeed: 0, color: PLAIN, dyed: 0 }));
 
-  const toScreen = (x: number, y: number): [number, number] =>
-    [rect.x + rect.w / 2 + (x - view.x) * view.zoom, rect.y + rect.h / 2 + (y - view.y) * view.zoom];
-  const socket = (c: LatLon): [number, number] => toScreen(...place(c));
+  const eye = (): Eye => ({ x: rect.x + rect.w / 2, y: rect.y + rect.h / 2, r: radiusOf(rect) * view.zoom });
+  /** Where a socket is. The third number is above 0 while it faces the player. Behind the globe it waits at the rim. */
+  function socket(c: LatLon): [number, number, number] {
+    const at = eye();
+    const [x, y, depth] = place(c, view, at);
+    if (depth >= 0) return [x, y, depth];
+    const k = at.r / (Math.hypot(x - at.x, y - at.y) || 1);
+    return [at.x + (x - at.x) * k, at.y + (y - at.y) * k, depth];
+  }
   const inside = (x: number, y: number) => x > rect.x && x < rect.x + rect.w && y > rect.y && y < rect.y + rect.h;
   const wake = () => {
     if (!frame && alive) {
@@ -206,52 +142,41 @@ export function createBoard(o: BoardOptions): Board {
     });
     if (s.width !== size.w || s.height !== size.h) {
       size = { w: s.width, h: s.height };
-      const sharp = Math.min(2, devicePixelRatio || 1);
+      sharp = Math.min(2, devicePixelRatio || 1);
       canvas.width = Math.round(size.w * sharp);
       canvas.height = Math.round(size.h * sharp);
       ctx.setTransform(sharp, 0, 0, sharp, 0, 0);
     }
-    if (!framed) view = { ...view, zoom: widest(rect) };
-    view = clampView({ ...view, zoom: Math.max(widest(rect), view.zoom) }, rect);
   }
   const holeOf = (i: number) => holes[i] ?? { x: rect.x + (rect.w * (i + 1)) / (cords.length + 1), y: rect.y + rect.h + 40 };
 
   // ---- drawing ----
 
-  function drawBoard(now: number): void {
+  function drawGlobe(now: number): void {
+    const at = eye();
     ctx.save();
     ctx.beginPath();
     ctx.rect(rect.x, rect.y, rect.w, rect.h);
     ctx.clip();
-    const sea = ctx.createLinearGradient(0, rect.y, 0, rect.y + rect.h);
-    sea.addColorStop(0, "#5a9f93");
-    sea.addColorStop(1, "#4b8d82");
-    ctx.fillStyle = sea;
+    // The recess the globe hangs in.
+    const well = ctx.createRadialGradient(at.x, at.y, radiusOf(rect) * 0.8, at.x, at.y, Math.max(rect.w, rect.h) * 0.62);
+    well.addColorStop(0, "#1d4840");
+    well.addColorStop(1, "#0d2622");
+    ctx.fillStyle = well;
     ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+    drawRing(at);
 
-    const [ox, oy] = toScreen(0, 0);
-    ctx.save();
-    ctx.translate(ox, oy);
-    ctx.scale(view.zoom, view.zoom);
-    ctx.lineJoin = "round";
-    ctx.lineWidth = 1 / view.zoom;
-    ctx.strokeStyle = "rgba(16,33,30,.28)";
-    ctx.stroke(gridShape);
-    ctx.save();
-    ctx.translate(0, 1.4 / view.zoom);
-    ctx.lineWidth = 3 / view.zoom;
-    ctx.strokeStyle = "rgba(214,246,238,.5)";
-    ctx.stroke(landShape);
-    ctx.restore();
-    ctx.fillStyle = LAND;
-    ctx.fill(landShape);
-    ctx.lineWidth = 1.6 / view.zoom;
-    ctx.strokeStyle = "#0a0807";
-    ctx.stroke(landShape);
-    ctx.restore();
-
-    drawLamps(now);
-    drawSockets(now);
+    const { used, part, even } = shown;
+    const open = cities.filter((c) => !state.disabled.includes(c.id));
+    const best = (some: UsedPing[]) => Math.max(...open.map((c) => chance(c, some))) || 1;
+    const wave = call && now > call.start ? { from: call.u.city, km: ((now - call.start) / call.ms) * Math.min(EVERYWHERE_KM, hardKm(call.u.ms)) } : null;
+    ctx.translate(rect.x, rect.y);
+    skin.paint(ctx, rect, sharp, {
+      view, eye: { ...at, x: at.x - rect.x, y: at.y - rect.y }, used, part, even, wave,
+      best: best(used.slice(0, -1)) * (1 - part) + best(used) * part,
+    });
+    ctx.translate(-rect.x, -rect.y);
+    drawSockets();
 
     const shade = ctx.createLinearGradient(0, rect.y, 0, rect.y + 14);
     shade.addColorStop(0, "rgba(0,0,0,.45)");
@@ -261,29 +186,39 @@ export function createBoard(o: BoardOptions): Board {
     ctx.restore();
   }
 
-  function drawLamps(now: number): void {
-    const box = LAMP_GAP * 0.36 * view.zoom * (SPRITE / 24);
-    const front = call && now > call.start ? ((now - call.start) / call.ms) * Math.min(20_000, hardKm(call.u.ms)) : -1;
-    const party = partyFrom && now - partyFrom < 4200 ? Math.min(1, (4200 - (now - partyFrom)) / 900) : 0;
-    const home = party ? byId.get(state.answer!)! : null;
-    const [hx, hy] = home ? place(home) : [0, 0];
-    for (let i = 0; i < lamps.length; i++) {
-      const l = lamps[i]!;
-      const [x, y] = toScreen(l.x, l.y);
-      if (x < rect.x - box || x > rect.x + rect.w + box || y < rect.y - box || y > rect.y + rect.h + box) continue;
-      let v = light[i]!;
-      if (front >= 0) {
-        const gap = Math.abs(call!.km[i]! - front);
-        if (gap < 700) v = Math.max(v, 1 - gap / 700);
-      }
-      if (party) v = v * (1 - party) + party * (0.5 + 0.5 * Math.sin(Math.hypot(l.x - hx, l.y - hy) / 14 - (now - partyFrom) / 95));
-      ctx.drawImage(sprites[Math.round(Math.min(1, Math.max(0, v)) * LEVELS)]!, x - box / 2, y - box / 2, box, box);
+  /** The brass ring that carries the globe, marked every ten degrees. */
+  function drawRing({ x, y, r }: Eye): void {
+    if (r > Math.hypot(rect.w, rect.h) / 2) return;
+    const brass = ctx.createLinearGradient(x - r, y - r, x + r, y + r);
+    brass.addColorStop(0, "#f7dc97");
+    brass.addColorStop(0.45, "#b98a35");
+    brass.addColorStop(1, "#6f4d17");
+    const round = (at: number, w: number, style: string | CanvasGradient) => {
+      ctx.beginPath();
+      ctx.arc(x, y, at, 0, 7);
+      ctx.lineWidth = w;
+      ctx.strokeStyle = style;
+      ctx.stroke();
+    };
+    round(r + 7, 13, "#081a17");
+    round(r + 8, 7, brass);
+    ctx.beginPath();
+    for (let a = 0; a < 360; a += 10) {
+      const [c, s] = [Math.cos((a * Math.PI) / 180), Math.sin((a * Math.PI) / 180)];
+      const long = a % 30 ? 7 : 5;
+      ctx.moveTo(x + c * (r + long), y + s * (r + long));
+      ctx.lineTo(x + c * (r + 11), y + s * (r + 11));
     }
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = "rgba(16,20,18,.75)";
+    ctx.stroke();
   }
 
   /** Sockets now, names later: `labels` is drawn over the cords. */
-  function drawSockets(now: number): void {
-    const r = Math.min(10, Math.max(3.4, 2.3 * view.zoom));
+  function drawSockets(): void {
+    const globe = eye();
+    // Small studs from afar, real sockets from close by.
+    const r = Math.min(8, Math.max(1.9, globe.r / 105));
     labels = [];
     const label = (c: City, rank: number, paper: string | null, ink: string, big = false) => {
       const [x, y] = socket(c);
@@ -293,33 +228,29 @@ export function createBoard(o: BoardOptions): Board {
       const min = rect.x + w / 2 + 4;
       labels.push({ id: c.id, name: c.name, x: Math.min(rect.x + rect.w - w / 2 - 4, Math.max(min, x)), y: y - r - (big ? 24 : 15), w, h: px + 7, rank, paper, ink });
     };
-    const beat = calm() ? 0.5 : (Math.sin(now / 200) + 1) / 2;
     for (const c of cities) {
-      const [x, y] = socket(c);
-      if (x < rect.x - 60 || x > rect.x + rect.w + 60 || y < rect.y - 20 || y > rect.y + rect.h + 30) continue;
+      const [x, y, depth] = socket(c);
+      if (depth < 0.04 || x < rect.x - 60 || x > rect.x + rect.w + 60 || y < rect.y - 20 || y > rect.y + rect.h + 30) continue;
       const cord = cords.findIndex((k) => k.city === c.id && k.state === "in");
-      const silent = state.disabled.includes(c.id);
-      const dead = !state.answer && isRuledOut(c, state.used);
-      const size = silent ? r * 0.5 : dead ? r * 0.75 : r;
-      if (!silent && !dead) {
-        ctx.beginPath();
-        ctx.arc(x, y, size + 2, 0, 7);
-        ctx.fillStyle = "rgba(0,0,0,.6)";
-        ctx.fill();
-      }
-      ctx.beginPath();
-      ctx.arc(x, y, size, 0, 7);
-      ctx.fillStyle = silent || dead ? "#5d5048" : "#dcae52";
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(x, y, size * 0.5, 0, 7);
-      ctx.fillStyle = "#0a0807";
-      ctx.fill();
-
       const wanted = c.id === target || c.id === state.selected || c.id === state.answer || (c.id === state.only && !state.locked);
+      // Cities that are out leave the globe, so the ones that count stand clear.
+      if (!wanted && cord < 0 && (state.disabled.includes(c.id) || isRuledOut(c, state.used))) continue;
+      // A socket is a flat disc on the globe, so it narrows towards the rim.
+      const disc = (size: number, style: string) => {
+        ctx.beginPath();
+        ctx.ellipse(x, y, size * Math.max(0.3, depth), size, Math.atan2(y - globe.y, x - globe.x), 0, 7);
+        ctx.fillStyle = style;
+        ctx.fill();
+      };
+      disc(r + 1, "rgba(10,8,7,.8)");
+      disc(r, "#dcae52");
+      if (r > 3.2) disc(r * 0.52, "#0a0807");
       if (wanted) {
         ctx.beginPath();
-        ctx.arc(x, y, r + 5 + beat * 5, 0, 7);
+        ctx.arc(x, y, r + 7, 0, 7);
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 6;
+        ctx.stroke();
         ctx.strokeStyle = IVORY;
         ctx.lineWidth = 3;
         ctx.stroke();
@@ -329,7 +260,7 @@ export function createBoard(o: BoardOptions): Board {
       else if (c.id === target) label(c, 6, "#fff8e2", INK, true);
       else if (cord >= 0) label(c, 3, color, inkOn(color));
       else if (c.id === state.selected || c.id === state.only) label(c, 4, "#fff8e2", INK);
-      else if (!silent && (c.id === hovered || (!dead && view.zoom > 2.3 && !state.answer))) label(c, c.id === hovered ? 2 : 0, null, IVORY);
+      else if (c.id === hovered || (globe.r > 430 && !state.answer)) label(c, c.id === hovered ? 2 : 0, null, IVORY);
     }
   }
 
@@ -351,7 +282,7 @@ export function createBoard(o: BoardOptions): Board {
         ctx.fillStyle = l.paper;
         ctx.fillRect(l.x - l.w / 2, l.y - l.h / 2, l.w, l.h);
       } else {
-        ctx.strokeStyle = LAND;
+        ctx.strokeStyle = "#1c1613";
         ctx.lineWidth = 4;
         ctx.strokeText(l.name, l.x, l.y + 1);
       }
@@ -422,14 +353,9 @@ export function createBoard(o: BoardOptions): Board {
         }
         ctx.lineCap = "butt";
         line(-0.5, 0, thick - 3.5, "rgba(0,0,0,.2)", [2.5, 5]);
-        if (call && call.cord === c && now < call.start && now > call.start - PULSE) {
-          const t = 1 - (call.start - now) / PULSE;
-          const q = 1 - t;
-          const mix = (k: 0 | 1) => q ** 3 * a[k] + 3 * q * q * t * b[k] + 3 * q * t * t * d[k] + t ** 3 * e[k];
-          const s = thick * 9;
-          ctx.drawImage(sprites[LEVELS]!, mix(0) - s / 2, mix(1) - s / 2, s, s);
-        }
       }
+      const behind = c.city !== null && c.state !== "held" && socket(byId.get(c.city)!)[2] < 0;
+      if (behind) continue; // its cord goes over the rim
       if (c.state === "in" && c.home) cap(c.x, c.y, color);
       else plug(c.x, c.y, color);
     }
@@ -481,11 +407,11 @@ export function createBoard(o: BoardOptions): Board {
 
   function draw(now: number): void {
     ctx.clearRect(0, 0, size.w, size.h);
-    drawBoard(now);
+    drawGlobe(now);
     drawCords(now);
     drawLabels();
-    const [ox, oy] = toScreen(0, 0);
-    canvas.dataset.view = [view.zoom, ox, oy].map((n) => n.toFixed(3)).join(",");
+    const at = eye();
+    canvas.dataset.view = [view.lat, view.lon, at.r, at.x, at.y].map((n) => n.toFixed(3)).join(",");
   }
 
   // ---- movement ----
@@ -496,23 +422,22 @@ export function createBoard(o: BoardOptions): Board {
     let busy = false;
     if (turning) {
       const p = still ? 1 : Math.min(1, (now - turning.start) / turning.ms);
-      const k = ease(p);
-      const { from, to } = turning;
-      const zoom = from.zoom * (to.zoom / from.zoom) ** k;
-      view = clampView({ zoom, x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k }, rect);
+      view = tidy(between(turning.from, turning.to, ease(p)));
       if (p >= 1) turning = null;
       busy = true;
     }
-    for (let i = 0; i < light.length; i++) {
-      const to = goal[i]!;
-      if (light[i] === to) continue;
-      if (still) light[i] = to;
-      else {
-        busy = true;
-        if (now < changeAt[i]!) continue;
-        const next = light[i]! + (to - light[i]!) * (1 - Math.exp(-gap / 70));
-        light[i] = Math.abs(next - to) < 0.02 ? to : next;
-      }
+    if (spin.lat || spin.lon) {
+      view = tidy({ ...view, lat: view.lat + spin.lat * gap, lon: view.lon + spin.lon * gap });
+      const slow = Math.exp(-gap / 320);
+      spin = { lat: spin.lat * slow, lon: spin.lon * slow };
+      if (still || Math.hypot(spin.lat, spin.lon) < 0.003) spin = { lat: 0, lon: 0 };
+      busy = true;
+    }
+    if (shown.part < 1 || shown.even !== shown.to) {
+      const part = still ? 1 : Math.min(1, shown.part + gap / RELIGHT_MS);
+      const even = still ? shown.to : shown.even + Math.sign(shown.to - shown.even) * Math.min(Math.abs(shown.to - shown.even), gap / RELIGHT_MS);
+      shown = { ...shown, part, even };
+      busy = true;
     }
     cords.forEach((c, i) => {
       const hole = holeOf(i);
@@ -547,9 +472,13 @@ export function createBoard(o: BoardOptions): Board {
       busy = true;
       const [px, py] = [held.x, held.y];
       if (inside(px, py)) {
-        // Near an edge the board slides along, so every city can be reached in one pull.
-        const push = (a: number, from: number, to: number) => (a < from + 44 ? a - from - 44 : a > to - 44 ? a - to + 44 : 0) * 0.012 * gap;
-        view = clampView({ ...view, x: view.x + push(px, rect.x, rect.x + rect.w) / view.zoom, y: view.y + (py < rect.y + 44 ? push(py, rect.y, rect.y + rect.h) / view.zoom : 0) }, rect);
+        // Near an edge the globe turns, so every city can be reached in one pull.
+        const at = eye();
+        const [left, right] = [Math.max(rect.x + 40, at.x - at.r * 0.86), Math.min(rect.x + rect.w - 40, at.x + at.r * 0.86)];
+        if (px > left && px < right) edging = true; // not while the plug is still on its way up beside the globe
+        const push = !edging ? 0 : Math.max(-40, Math.min(40, px < left ? px - left : px > right ? px - right : 0));
+        const up = Math.max(0, Math.min(40, rect.y + 40 - py));
+        view = tidy({ ...view, lon: view.lon + (push * gap * 0.25) / at.r, lat: view.lat + (up * gap * 0.25) / at.r });
         target = nearestCity([px, py], openDots(), 34);
       } else target = null;
     }
@@ -564,9 +493,8 @@ export function createBoard(o: BoardOptions): Board {
       }
       if (now >= call.start) call.progress(Math.min(1, (now - call.start) / call.ms));
     }
-    if (partyFrom && now - partyFrom < 4300) busy = true;
     if (cords.some((c) => c.dyed && now - c.dyed < DYE_MS + 50)) busy = true;
-    if (!still && (state.only || state.selected || state.answer) && !busy) busy = true;
+    if (!still && state.only && !state.locked) busy = true; // the next plug nods
     return busy;
   }
 
@@ -585,8 +513,8 @@ export function createBoard(o: BoardOptions): Board {
   }
 
   function moveTo(to: View, ms = 800): void {
-    framed = true;
-    turning = { from: view, to: clampView({ ...to, zoom: Math.min(MAX_ZOOM, Math.max(widest(rect), to.zoom)) }, rect), start: performance.now(), ms };
+    spin = { lat: 0, lon: 0 };
+    turning = { from: view, to: tidy(to), start: performance.now(), ms };
     wake();
   }
 
@@ -595,14 +523,17 @@ export function createBoard(o: BoardOptions): Board {
   function openDots(): { id: string; x: number; y: number }[] {
     const used = new Set(state.used.map((u) => u.city.id));
     return cities
-      .filter((c) => !used.has(c.id) && !state.disabled.includes(c.id) && (!state.only || state.only === c.id))
-      .map((c) => ({ id: c.id, x: socket(c)[0], y: socket(c)[1] }))
-      .filter((d) => inside(d.x, d.y));
+      .filter((c) => !used.has(c.id) && !state.disabled.includes(c.id) && (state.only ? state.only === c.id : !isRuledOut(c, state.used)))
+      .map((c) => ({ id: c.id, at: socket(c) }))
+      .filter(({ at: [x, y, depth] }) => depth > 0.08 && inside(x, y))
+      .map(({ id, at: [x, y] }) => ({ id, x, y }));
   }
   const spare = (): Cord | undefined => cords.find((c) => c.state === "hover") ?? cords.find((c) => c.state === "rest");
   const free = () => !state.locked && !state.answer;
 
   const fingers = new Map<number, { x: number; y: number }>();
+  let movedAt = 0;
+  let flick = { lat: 0, lon: 0 };
   let press: { x: number; y: number; moved: boolean; cord: Cord | null } | null = null;
   const local = (e: MouseEvent) => {
     const b = canvas.getBoundingClientRect();
@@ -612,13 +543,14 @@ export function createBoard(o: BoardOptions): Board {
     const [a, b] = [...fingers.values()];
     return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
   };
-  /** Zooms so that the point under the fingers stays put. */
-  function zoomAt(by: number, at: { x: number; y: number }): void {
-    const zoom = Math.min(MAX_ZOOM, Math.max(widest(rect), view.zoom * by));
-    const [dx, dy] = [at.x - rect.x - rect.w / 2, at.y - rect.y - rect.h / 2];
-    view = clampView({ zoom, x: view.x + dx / view.zoom - dx / zoom, y: view.y + dy / view.zoom - dy / zoom }, rect);
-    framed = true;
+  /** Zooms so that the place under the fingers stays put. */
+  function zoomAt(by: number, { x, y }: { x: number; y: number }): void {
+    const held = unplace([x, y], view, eye());
+    view = tidy({ ...view, zoom: view.zoom * by });
+    const now = held && unplace([x, y], view, eye());
+    if (held && now) view = between(view, tidy({ zoom: view.zoom, lat: view.lat + held.lat - now.lat, lon: view.lon + held.lon - now.lon }), 1);
     turning = null;
+    spin = { lat: 0, lon: 0 };
     wake();
   }
   const plugAt = (p: { x: number; y: number }): Cord | null =>
@@ -628,15 +560,19 @@ export function createBoard(o: BoardOptions): Board {
     const p = local(e);
     canvas.setPointerCapture(e.pointerId);
     fingers.set(e.pointerId, p);
+    spin = { lat: 0, lon: 0 };
     if (fingers.size > 1) {
       if (press) press.moved = true;
       return;
     }
     const cord = plugAt(p);
+    flick = { lat: 0, lon: 0 };
+    movedAt = e.timeStamp;
     press = { ...p, moved: false, cord };
     if (cord) {
       for (const c of cords) if (c.state === "hover") Object.assign(c, { state: "rest", city: null, home: false });
       Object.assign(cord, { state: "held", city: null, home: false });
+      edging = false;
       pointer = { ...p, lift: e.pointerType === "mouse" ? PLUG * 0.65 : PLUG + 26 };
       o.sound.play("lift");
       wake();
@@ -647,7 +583,7 @@ export function createBoard(o: BoardOptions): Board {
     const last = fingers.get(e.pointerId);
     if (!last) {
       const over = e.pointerType === "mouse" && free() && inside(p.x, p.y) ? nearestCity([p.x, p.y], openDots(), 16) : null;
-      canvas.style.cursor = over ? "pointer" : plugAt(p) || (inside(p.x, p.y) && view.zoom > widest(rect) + 0.01) ? "grab" : "";
+      canvas.style.cursor = over ? "pointer" : plugAt(p) || (inside(p.x, p.y) && Math.hypot(p.x - eye().x, p.y - eye().y) < eye().r) ? "grab" : "";
       if (over !== hovered) {
         hovered = over;
         wake();
@@ -665,8 +601,12 @@ export function createBoard(o: BoardOptions): Board {
       zoomAt(spread() / wide, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
     } else if (press?.moved && inside(press.x, press.y)) {
       turning = null;
-      framed = true;
-      view = clampView({ ...view, x: view.x - (p.x - last.x) / view.zoom, y: view.y - (p.y - last.y) / view.zoom }, rect);
+      const turn = 180 / Math.PI / eye().r;
+      const by = { lat: (p.y - last.y) * turn, lon: -(p.x - last.x) * turn };
+      view = tidy({ ...view, lat: view.lat + by.lat, lon: view.lon + by.lon });
+      const gap = Math.max(8, e.timeStamp - movedAt);
+      movedAt = e.timeStamp;
+      if (!calm()) flick = { lat: flick.lat * 0.4 + (by.lat / gap) * 0.6, lon: flick.lon * 0.4 + (by.lon / gap) * 0.6 };
       wake();
     }
   });
@@ -675,11 +615,16 @@ export function createBoard(o: BoardOptions): Board {
     if (!press) return;
     const { cord, moved } = press;
     if (cord) {
-      const id = e.type === "pointerup" ? target : null;
+      // Read here and not from the last picture drawn, which can lag behind a quick hand.
+      const p = local(e);
+      const tip: [number, number] = [p.x, p.y - pointer.lift];
+      const id = e.type === "pointerup" && inside(...tip) ? nearestCity(tip, openDots(), 34) : null;
       target = null;
       Object.assign(cord, { state: id ? "hover" : "rest", city: id, home: false });
       if (id) o.onPlug(id);
       else o.sound.play("drop");
+    } else if (moved && fingers.size === 0) {
+      if (e.timeStamp - movedAt < 60) spin = flick;
     } else if (e.type === "pointerup" && !moved && fingers.size === 0 && free()) {
       const p = local(e);
       const id = inside(p.x, p.y) ? nearestCity([p.x, p.y], openDots(), 26) : null;
@@ -722,9 +667,9 @@ export function createBoard(o: BoardOptions): Board {
   resized.observe(windowEl);
   void document.fonts.load('700 14px "National Park Variable"').then(wake);
 
-  // The exchange is switched on: lamps come up from west to east.
   measure();
-  lamps.forEach((l, i) => (changeAt[i] = performance.now() + 100 + l.x * 0.8));
+  // The globe is set turning once, as the game is laid out.
+  if (cords.length) moveTo(START, 1300);
   wake();
 
   return {
@@ -732,7 +677,6 @@ export function createBoard(o: BoardOptions): Board {
       const now = performance.now();
       const fresh = s.used.length > state.used.length ? s.used.at(-1)! : null;
       const ended = s.answer !== null && state.answer === null;
-      const changed = fresh !== null || ended;
       state = s;
       for (const u of s.used) if (!cords.some((c) => c.state === "in" && c.city === u.city.id)) Object.assign(spare()!, { state: "in", city: u.city.id, home: false });
       for (const c of cords) {
@@ -745,19 +689,13 @@ export function createBoard(o: BoardOptions): Board {
         const c = spare();
         if (c) Object.assign(c, { state: "hover", city: s.selected, home: false });
       } else if (!s.selected && hover) Object.assign(hover, { state: "rest", city: null, home: false });
-      if (changed) {
-        const home = s.answer ? byId.get(s.answer)! : null;
-        if (home) {
-          const near = lamps.map((l) => distanceKm(l, home));
-          goal = s.won ? lamps.map(() => 0.6) : near.map((km) => (km < 900 ? 1 : 0));
-          changeAt = Float64Array.from(near, (km) => now + (s.won ? 0 : (20_000 - km) / 14));
-          if (s.won && !calm()) partyFrom = now;
-        } else {
-          goal = glow(lamps, s.used);
-          const limit = fresh ? hardKm(fresh.ms) : 0;
-          changeAt = Float64Array.from(lamps, (l, i) => (goal[i] === 0 && fresh ? now + Math.max(0, distanceKm(l, fresh.city) - limit) / 16 : now));
-        }
+      if (fresh || ended) {
+        const to = s.used.length === 0 || s.won ? 1 : 0;
+        // Only a ping made now is seen taking effect. A game opened again shows how it stands.
+        const now = opened;
+        shown = { used: s.used, part: now && fresh ? 0 : 1, even: now ? shown.even : to, to };
       }
+      opened = true;
       measure();
       wake();
     },
@@ -772,31 +710,33 @@ export function createBoard(o: BoardOptions): Board {
         return Promise.resolve();
       }
       return new Promise((done) => {
-        const km = lamps.map((l) => distanceKm(l, u.city));
-        call = { u, km, cord, start: performance.now() + ARRIVE + PULSE, ms: flightMs(u.ms), clicked: false, progress, done };
-        const [x, y] = place(u.city);
-        const wide = widest(rect);
-        if (view.zoom > wide * 1.5) moveTo({ x, y, zoom: Math.max(wide, view.zoom * 0.6) }, 420);
+        call = { u, cord, start: performance.now() + ARRIVE + PULSE, ms: flightMs(u.ms), clicked: false, progress, done };
+        // From close up, step back far enough to see the ping spread.
+        if (view.zoom > 1.5 || socket(u.city)[2] < 0.35) moveTo({ ...u.city, zoom: Math.max(1, view.zoom * 0.6) }, 420);
       });
     },
     focus() {
       const home = state.answer && byId.get(state.answer);
       if (home) {
-        const [x, y] = place(home);
         // A little high, clear of the ticket.
-        const zoom = Math.max(widest(rect) * 1.5, 1.9);
-        return moveTo({ x, y: y + (rect.h * 0.13) / zoom, zoom }, 1200);
+        const zoom = 1.7;
+        const up = ((rect.h * 0.13) / (radiusOf(rect) * zoom)) * (180 / Math.PI);
+        return moveTo({ lat: home.lat - up, lon: home.lon, zoom }, 1200);
       }
       if (state.used.length === 0) return;
-      const left = cities.filter((c) => !isRuledOut(c, state.used));
-      moveTo(viewOf(left.length ? left : [state.used.at(-1)!.city], rect));
+      // The globe faces the likeliest cities. The others are a turn away.
+      const fits = cities.map((c) => (state.disabled.includes(c.id) ? 0 : chance(c, state.used)));
+      const best = Math.max(...fits);
+      const likely = cities.filter((_, i) => fits[i]! > best * 0.3);
+      moveTo(viewOf(likely.length ? likely : [state.used.at(-1)!.city], rect));
     },
     look(c) {
-      const [sx, sy] = socket(c);
+      const to = turning?.to ?? view;
+      const at = eye();
+      const [x, y, depth] = place(c, to, { ...at, r: radiusOf(rect) * to.zoom });
       const edge = 60;
-      if (sx > rect.x + edge && sx < rect.x + rect.w - edge && sy > rect.y + edge && sy < rect.y + rect.h - edge) return;
-      const [x, y] = place(c);
-      moveTo({ x, y, zoom: view.zoom }, 500);
+      if (depth > 0.45 && x > rect.x + edge && x < rect.x + rect.w - edge && y > rect.y + edge && y < rect.y + rect.h - edge) return;
+      moveTo({ lat: c.lat, lon: c.lon, zoom: to.zoom }, 700);
     },
     destroy() {
       alive = false;

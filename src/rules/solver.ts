@@ -4,7 +4,7 @@ import { fit } from "./glow.ts";
 import type { City, Difficulty, Pings } from "./types.ts";
 
 /**
- * Share of games won by a careful player who always pings the city where the lamps glow brightest,
+ * Share of games won by a careful player who always pings the city where the land glows brightest,
  * starting once from every city.
  */
 export function successRate(cities: City[], pings: Pings, answer: string): number {

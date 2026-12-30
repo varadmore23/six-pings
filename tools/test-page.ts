@@ -12,7 +12,7 @@ const made = (await build({
 })) as Rollup.RollupOutput;
 const js = made.output.filter((o) => o.type === "chunk").map((o) => o.code).join("\n");
 const css = made.output.filter((o) => o.type === "asset" && o.fileName.endsWith(".css")).map((o) => String((o as Rollup.OutputAsset).source)).join("\n");
-const about = "Six Pings, a daily geography puzzle game played on an old telephone switchboard. A server is hidden near one city; the player pulls cords into sockets on a lamp-lit world map, reads real ping times on a needle gauge, and has six tries to find it. With a leaderboard, player names and unlimited puzzles. Similar in spirit to Wordle and GeoGuessr.";
+const about = "Six Pings, a daily geography puzzle game played on an old telephone switchboard. A server is hidden near one city; the player pulls cords into sockets on a turning globe, reads real ping times on a needle gauge, and has six tries to find it. With a leaderboard, player names and unlimited puzzles. Similar in spirit to Wordle and GeoGuessr.";
 const page = readFileSync(`${root}index.html`, "utf8")
   .replace(/^<!doctype html>/i, "<!DOCTYPE html>")
   .replace("</title>", () => `</title>\n    <meta name="claude:search" content="${about}" />`)
