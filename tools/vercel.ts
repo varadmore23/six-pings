@@ -15,7 +15,8 @@ await build({ root, build: { outDir: "dist", emptyOutDir: true } });
 mkdirSync(func, { recursive: true });
 cpSync(`${root}dist`, `${out}/static`, { recursive: true });
 await build({ root, publicDir: false, ssr: { noExternal: true }, build: { ssr: "server/vercel.ts", outDir: func, emptyOutDir: true, rollupOptions: { output: { entryFileNames: "index.mjs" } } } });
-writeFileSync(`${func}/.vc-config.json`, JSON.stringify({ runtime: "nodejs22.x", handler: "index.mjs", launcherType: "Nodejs", shouldAddHelpers: false, maxDuration: 10 }));
+// Portland, Oregon: next to the database, which every request asks.
+writeFileSync(`${func}/.vc-config.json`, JSON.stringify({ runtime: "nodejs22.x", handler: "index.mjs", launcherType: "Nodejs", shouldAddHelpers: false, maxDuration: 10, regions: ["pdx1"] }));
 writeFileSync(`${out}/config.json`, JSON.stringify({
   version: 3,
   routes: [
